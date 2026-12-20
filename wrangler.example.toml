@@ -24,8 +24,11 @@ migrations_dir = "migrations"
 
 [vars]
 SERVICE_NAME = "keys.rnpgp.org"
+# Canonical public origin for verification links in email. Set in production.
+# PUBLIC_ORIGIN = "https://keys.rnpgp.org"
 # NEVER enable this in production. It returns verification tokens in upload
-# responses for local testing without a mail binding.
+# responses for local testing without a mail binding; it is ignored when
+# PUBLIC_ORIGIN is configured.
 # ALLOW_DEV_TOKENS = "true"
 # MAX_KEY_BYTES = "1048576"
 

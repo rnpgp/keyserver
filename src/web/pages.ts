@@ -504,6 +504,31 @@ export function renderPublishPage(ctx: RequestContext, options: PublishPageOptio
   });
 }
 
+export function renderVerifyConfirmPage(ctx: RequestContext, token: string): string {
+  const body = html`
+    <section class="status-page">
+      <div class="container narrow">
+        <p class="eyebrow">CONFIRM ADDRESS</p>
+        <div class="status-head">${statusMark("success")}<h1 class="page-title">Confirm this email address?</h1></div>
+        <p class="page-lede">Confirm that you control this address and want it shown with the published OpenPGP key. This action uses the one-time link once.</p>
+        <form method="post" action="/verify">
+          <input type="hidden" name="token" value="${token}">
+          <div class="status-actions">
+            <button type="submit" class="btn btn-primary">Confirm address</button>
+          </div>
+        </form>
+        <p class="status-note">Opening this page does not confirm the address or consume the link.</p>
+      </div>
+    </section>`;
+  return documentFor(ctx, {
+    title: "Confirm address — RNP Keys",
+    description: "Confirm an email address for an OpenPGP public key.",
+    path: `/verify`,
+    noindex: true,
+    body,
+  });
+}
+
 export function renderVerifyPage(ctx: RequestContext, result: VerifyResult): string {
   if (result.ok) {
     const fp = result.fingerprint;
@@ -693,8 +718,8 @@ export function renderDocsPage(ctx: RequestContext): string {
                   <li><code>application/json</code> with <code>{"key": "&lt;armored key&gt;"}</code></li>
                   <li><code>application/pgp-keys</code>, <code>text/plain</code>, or <code>application/octet-stream</code> with the armored or binary key as the raw body</li>
                 </ul>
-                <p>The key is validated structurally: secret-key packets, malformed blocks, trailing bytes, and oversized keys are rejected. A new fingerprint returns <code>201</code>; an existing fingerprint is updated in place and returns <code>200</code>, keeping confirmed addresses confirmed.</p>
-                <p>For each distinct email address that still needs confirmation, one 32-byte random token is generated. Only its SHA-256 hash is stored; the token expires after 24 hours and works once. When the <code>EMAIL</code> binding and <code>EMAIL_FROM</code> are configured, the verification link is emailed and no token appears in the response. When <code>ALLOW_DEV_TOKENS=true</code> and no <code>EMAIL</code> binding is configured, the response includes <code>verification_token</code>, <code>verification_url</code>, and <code>verifications</code> for local testing.</p>`,
+                <p>The key is validated structurally: secret-key packets, malformed blocks, too many User IDs, oversized or control-character User IDs, trailing bytes, and oversized keys are rejected. A new fingerprint returns <code>201</code>. Existing fingerprints are updated append-only: every existing packet must remain and only new signature packets (tag 2) may be added, otherwise <code>409 key_update_conflict</code> is returned and the stored key is unchanged. Confirmed addresses stay confirmed.</p>
+                <p>For each distinct email address that still needs confirmation and has no live challenge, one 32-byte random token is generated. Only its SHA-256 hash is stored; the token expires after 24 hours and works once. When the <code>EMAIL</code> binding and <code>EMAIL_FROM</code> are configured, the verification link is emailed (using <code>PUBLIC_ORIGIN</code> when set) and no token appears in the response. When <code>ALLOW_DEV_TOKENS=true</code>, no <code>EMAIL</code> binding is configured, and <code>PUBLIC_ORIGIN</code> is unset, the response includes <code>verification_token</code>, <code>verification_url</code>, and <code>verifications</code> for local testing.</p>`,
               html`${codeBlock(`curl -X POST "${origin}/api/keys" \\\n  -H "Content-Type: application/pgp-keys" \\\n  --data-binary @alice-pub.asc`, "Shell")}${codeBlock(`curl -X POST "${origin}/api/keys" \\\n  -H "Content-Type: application/json" \\\n  -d '{"key":"-----BEGIN PGP PUBLIC KEY BLOCK-----\\n..."}'`, "Shell")}${codeBlock(uploadSample, "Response")}`,
             )}
             ${endpoint(
@@ -710,8 +735,8 @@ export function renderDocsPage(ctx: RequestContext): string {
               "GET",
               "/verify?token=<TOKEN>",
               "Verification page",
-              html`<p>The link sent in verification email opens an HTML page that consumes the same one-time token and shows the result. Reusing the link returns a page explaining that the link was already used.</p>`,
-              html`<p class="endpoint-note">No request body. Tokens are consumed exactly once, whether submitted here or to <code>POST /api/verify</code>.</p>`,
+              html`<p>The link sent in verification email opens an HTML confirmation page. Submitting the form (POST to <code>/verify</code>) consumes the one-time token and shows the result; opening or prefetching the link does not consume it. Reusing the link returns a page explaining that the link was already used.</p>`,
+              html`<p class="endpoint-note">GET renders the confirmation page; POST accepts the form field <code>token</code>. Tokens are consumed exactly once, whether submitted here or to <code>POST /api/verify</code>.</p>`,
             )}
           </section>
 
@@ -742,6 +767,7 @@ export function renderDocsPage(ctx: RequestContext): string {
                   <tr><td><code>unsupported_key_version</code></td><td>400</td><td>Key packet is not version 4 or version 6.</td></tr>
                   <tr><td><code>invalid_key_packet</code> / <code>invalid_uid</code> / <code>unsupported_packet</code></td><td>400</td><td>Key material, User ID, or packet type failed structural validation.</td></tr>
                   <tr><td><code>key_too_large</code></td><td>413</td><td>Key exceeds the configured byte limit.</td></tr>
+                  <tr><td><code>key_update_conflict</code></td><td>409</td><td>An update to an existing key removes existing packets or adds anything other than signature packets.</td></tr>
                   <tr><td><code>unsupported_media_type</code></td><td>415</td><td>Upload content type is not supported.</td></tr>
                   <tr><td><code>invalid_token</code></td><td>400 / 404</td><td>Token is malformed (<code>400</code>) or unrecognized (<code>404</code>).</td></tr>
                   <tr><td><code>token_expired</code> / <code>token_used</code></td><td>400</td><td>Token is past its 24-hour lifetime or was already consumed.</td></tr>

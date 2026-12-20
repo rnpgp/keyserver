@@ -11,6 +11,7 @@ import {
   readFixture,
   uploadAlice,
   uploadBinaryInit,
+  verifyFormInit,
   verifyWithToken,
 } from "./helpers";
 import { ascii, buildSyntheticKey, concat, newPacket } from "./keybuilder";
@@ -58,7 +59,7 @@ describe("landing page", () => {
     expect(response.headers.get("content-security-policy")).not.toContain("unsafe-inline");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-frame-options")).toBe("DENY");
-    expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     const html = await response.text();
     assertNoInlineScriptsOrStyles(html);
     expect(html).not.toMatch(/\son(?:click|load|error|submit|change|input|focus|blur)\s*=/i);
@@ -319,7 +320,10 @@ describe("publish page and server-rendered fallback", () => {
     const token = extractVerifyToken(html);
     expect(token).not.toBeNull();
 
-    const verify = await harness.fetch(`/verify?token=${token}`);
+    const verifyGet = await harness.fetch(`/verify?token=${token}`);
+    expect(verifyGet.status).toBe(200);
+    expect(await verifyGet.text()).toContain("Confirm this email address?");
+    const verify = await harness.fetch("/verify", verifyFormInit(token!));
     expect(verify.status).toBe(200);
     const verifyHtml = await verify.text();
     assertNoInlineScriptsOrStyles(verifyHtml);
@@ -406,14 +410,28 @@ describe("verify page", () => {
   it("consumes tokens exactly once and reports expiry, reuse, and unknown tokens", async () => {
     const harness = createHarness();
     const upload = await uploadAlice(harness);
-    const first = await harness.fetch(`/verify?token=${upload.verification_token}`);
+    const confirmPage = await harness.fetch(`/verify?token=${upload.verification_token}`);
+    expect(confirmPage.status).toBe(200);
+    expect(confirmPage.headers.get("cache-control")).toBe("no-store");
+    const confirmHtml = await confirmPage.text();
+    expect(confirmHtml).toContain("Confirm this email address?");
+    expect(confirmHtml).not.toContain("Address verified.");
+
+    // Opening/HEAD does not consume the token.
+    const head = await harness.fetch(`/verify?token=${upload.verification_token}`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    const stillPending = harness.query<{ consumed_at: number | null }>(
+      "SELECT consumed_at FROM verification_challenges",
+    )[0]!;
+    expect(stillPending.consumed_at).toBeNull();
+
+    const first = await harness.fetch("/verify", verifyFormInit(upload.verification_token!));
     expect(first.status).toBe(200);
-    expect(first.headers.get("cache-control")).toBe("no-store");
     const firstHtml = await first.text();
     expect(firstHtml).toContain("Address verified.");
     expect(firstHtml).toContain("This link works once and is now consumed.");
 
-    const reused = await harness.fetch(`/verify?token=${upload.verification_token}`);
+    const reused = await harness.fetch("/verify", verifyFormInit(upload.verification_token!));
     expect(reused.status).toBe(400);
     expect(await reused.text()).toContain("This link was already used.");
 
@@ -422,7 +440,7 @@ describe("verify page", () => {
     expect(apiVerify.response.status).toBe(400);
     expect(apiVerify.body.error).toBe("token_used");
 
-    const unknown = await harness.fetch(`/verify?token=${"d".repeat(64)}`);
+    const unknown = await harness.fetch("/verify", verifyFormInit("d".repeat(64)));
     expect(unknown.status).toBe(404);
     expect(await unknown.text()).toContain("Verification link not recognized.");
 
@@ -432,13 +450,15 @@ describe("verify page", () => {
 
     const malformed = await harness.fetch("/verify?token=abc");
     expect(malformed.status).toBe(400);
+    const malformedPost = await harness.fetch("/verify", verifyFormInit("abc"));
+    expect(malformedPost.status).toBe(400);
   });
 
   it("reports expired tokens with the cause and fix", async () => {
     const harness = createHarness();
     const upload = await uploadAlice(harness);
     harness.exec("UPDATE verification_challenges SET expires_at = 1");
-    const response = await harness.fetch(`/verify?token=${upload.verification_token}`);
+    const response = await harness.fetch("/verify", verifyFormInit(upload.verification_token!));
     expect(response.status).toBe(400);
     const html = await response.text();
     expect(html).toContain("This link has expired.");
@@ -510,6 +530,8 @@ describe("static assets and design system", () => {
       "assets/brand/symbol.svg",
       "assets/brand/wordmark.svg",
       "assets/brand/og.png",
+      "fonts/OFL.txt",
+      "_headers",
     ]) {
       const path = join(publicDir, relative);
       expect(existsSync(path), relative).toBe(true);
@@ -563,5 +585,14 @@ describe("static assets and design system", () => {
     expect(symbol).toContain("#ffdc4a");
     expect(symbol).toContain("#1a7bec");
     expect(symbol).toContain("#00dfb7");
+
+    const ofl = readFileSync(join(publicDir, "fonts/OFL.txt"), "utf8");
+    expect(ofl).toContain("SIL Open Font License");
+    expect(ofl).toContain("IBM Corp.");
+    const headers = readFileSync(join(publicDir, "_headers"), "utf8");
+    expect(headers).toContain("X-Content-Type-Options: nosniff");
+    expect(headers).toContain("Referrer-Policy: no-referrer");
+    expect(headers).toContain("/fonts/*");
+    expect(headers).toContain("Cache-Control: public, max-age=31536000, immutable");
   });
 });

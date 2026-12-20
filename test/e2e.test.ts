@@ -7,6 +7,7 @@ import {
   RecordingEmailBinding,
   createHarness,
   jsonInit,
+  verifyFormInit,
   readFixture,
 } from "./helpers";
 
@@ -17,7 +18,7 @@ function expectSecurityHeaders(response: Response, label: string): void {
   expect(response.headers.get("content-security-policy"), `${label} CSP`).toBe(EXPECTED_CSP);
   expect(response.headers.get("x-content-type-options"), `${label} nosniff`).toBe("nosniff");
   expect(response.headers.get("x-frame-options"), `${label} frame`).toBe("DENY");
-  expect(response.headers.get("referrer-policy"), `${label} referrer`).toBe("strict-origin-when-cross-origin");
+  expect(response.headers.get("referrer-policy"), `${label} referrer`).toBe("no-referrer");
 }
 
 describe("end-to-end workflow", () => {
@@ -66,10 +67,17 @@ describe("end-to-end workflow", () => {
     expectSecurityHeaders(prePage, "key page unverified");
     expect(await prePage.text()).not.toContain("Alice &lt;alice@rnp&gt;");
 
-    // 2. Open the verification link (HTML GET consumes the one-time token).
-    const verifyPage = await harness.fetch(`/verify?token=${token}`);
+    // 2. Open the link (GET shows a confirmation form, does not consume),
+    // then submit the form (POST consumes the one-time token).
+    const confirmPage = await harness.fetch(`/verify?token=${token}`);
+    expect(confirmPage.status).toBe(200);
+    expectSecurityHeaders(confirmPage, "verify page");
+    expect(confirmPage.headers.get("cache-control")).toBe("no-store");
+    const confirmHtml = await confirmPage.text();
+    expect(confirmHtml).toContain("Confirm this email address?");
+    const verifyPage = await harness.fetch("/verify", verifyFormInit(token));
     expect(verifyPage.status).toBe(200);
-    expectSecurityHeaders(verifyPage, "verify page");
+    expectSecurityHeaders(verifyPage, "verify result page");
     expect(verifyPage.headers.get("cache-control")).toBe("no-store");
     const verifyHtml = await verifyPage.text();
     expect(verifyHtml).toContain("Address verified.");
@@ -78,8 +86,8 @@ describe("end-to-end workflow", () => {
     expect(verifyHtml).toContain(`/keys/${ALICE_FP}.asc`);
     expect(verifyHtml).not.toContain("<script>alert");
 
-    // Re-opening the link is rejected; the JSON endpoint agrees.
-    const secondOpen = await harness.fetch(`/verify?token=${token}`);
+    // Reusing the token is rejected; the JSON endpoint agrees.
+    const secondOpen = await harness.fetch("/verify", verifyFormInit(token));
     expect(secondOpen.status).toBe(400);
     expect(await secondOpen.text()).toContain("This link was already used.");
     const apiReuse = await harness.json("/api/verify", jsonInit({ token }));

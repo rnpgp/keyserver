@@ -270,6 +270,9 @@ describe("upload API", () => {
     const overArmor = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n" + "A".repeat(1024 * 1024 * 2) + "\n-----END PGP PUBLIC KEY BLOCK-----\n";
     const overArmorResponse = await harness.fetch("/api/keys", uploadArmoredInit(overArmor));
     expect(overArmorResponse.status).toBe(413);
+    const overJsonResponse = await harness.fetch("/api/keys", jsonInit({ key: overArmor }));
+    expect(overJsonResponse.status).toBe(413);
+    expect((await overJsonResponse.json()).error).toBe("key_too_large");
 
     const smallLimit = createHarness({ env: { MAX_KEY_BYTES: "1024" } });
     const largeKey = buildSyntheticKey({
@@ -366,15 +369,44 @@ describe("upload API", () => {
       dev_tokens: false,
     });
     expect(body.verification_token).toBeUndefined();
-    // The challenge still exists so the address can be retried by publishing again.
-    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(1);
+    // A challenge whose mail failed is removed so a later publish retries.
+    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(0);
     const retry = await harness.json<UploadBody>(
       "/api/keys",
       uploadArmoredInit(readFixture("alice-pub.asc")),
     );
     expect(retry.response.status).toBe(200);
-    expect(retry.body.verification.failed).toBe(1);
-    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(2);
+    expect(retry.body.verification).toMatchObject({ challenges: 1, sent: 0, failed: 1 });
+    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(0);
+
+    binding.shouldFail = false;
+    const delivered = await harness.json<UploadBody>(
+      "/api/keys",
+      uploadArmoredInit(readFixture("alice-pub.asc")),
+    );
+    expect(delivered.response.status).toBe(200);
+    expect(delivered.body.verification).toMatchObject({ challenges: 1, sent: 1, failed: 0 });
+    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(1);
+
+    // A live challenge from a delivered email is not resent on a duplicate upload.
+    const duplicate = await harness.json<UploadBody>(
+      "/api/keys",
+      uploadArmoredInit(readFixture("alice-pub.asc")),
+    );
+    expect(duplicate.response.status).toBe(200);
+    expect(duplicate.body.verification).toMatchObject({ challenges: 0, sent: 0, failed: 0 });
+    expect(binding.messages).toHaveLength(1);
+    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(1);
+
+    harness.exec("UPDATE verification_challenges SET expires_at = ?", 1);
+    const afterExpiry = await harness.json<UploadBody>(
+      "/api/keys",
+      uploadArmoredInit(readFixture("alice-pub.asc")),
+    );
+    expect(afterExpiry.response.status).toBe(200);
+    expect(afterExpiry.body.verification).toMatchObject({ challenges: 1, sent: 1, failed: 0 });
+    expect(binding.messages).toHaveLength(2);
+    expect(harness.query("SELECT * FROM verification_challenges")).toHaveLength(1);
   });
 
   it("treats an EMAIL binding without EMAIL_FROM as unconfigured and hides dev tokens", async () => {
@@ -437,6 +469,116 @@ describe("revocation publication", () => {
     const download = await harness.fetch(`/keys/${upload.body.fingerprint}.gpg`);
     expect(download.status).toBe(200);
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(decodeArmor(armored));
+  });
+
+  it("only accepts append-only signature updates and rejects removals or new UIDs", async () => {
+    const harness = createHarness();
+    const base = buildSyntheticKey({
+      createdAt: 1750000000,
+      uid: "Update User <update@example.org>",
+    });
+    const first = await harness.json<UploadBody>("/api/keys", uploadBinaryInit(base.binary));
+    expect(first.response.status).toBe(201);
+
+    const withSignature = concat(base.binary, newPacket(2, new Uint8Array([4, 0, 1, 2, 3, 4])));
+    const update = await harness.json<UploadBody>("/api/keys", uploadBinaryInit(withSignature));
+    expect(update.response.status).toBe(200);
+    const download = await harness.fetch(`/keys/${base.fingerprint}.gpg`);
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(withSignature);
+
+    // Dropping the added signature (for example reverting a revocation) is refused.
+    const downgrade = await harness.json<Record<string, unknown>>(
+      "/api/keys",
+      uploadBinaryInit(base.binary),
+    );
+    expect(downgrade.response.status).toBe(409);
+    expect(downgrade.body.error).toBe("key_update_conflict");
+
+    // Injecting an arbitrary User ID onto an existing fingerprint is refused.
+    const injected = buildSyntheticKey({
+      createdAt: 1750000000,
+      uid: "Update User <update@example.org>",
+      extraPackets: [newPacket(13, ascii("Someone Else <victim@example.org>"))],
+    });
+    expect(injected.fingerprint).toBe(base.fingerprint);
+    const injection = await harness.json<Record<string, unknown>>(
+      "/api/keys",
+      uploadBinaryInit(injected.binary),
+    );
+    expect(injection.response.status).toBe(409);
+    expect(injection.body.error).toBe("key_update_conflict");
+
+    // Replacing the UID removes existing packets and is refused too.
+    const replaced = buildSyntheticKey({
+      createdAt: 1750000000,
+      uid: "Attacker <attacker@example.org>",
+    });
+    expect(replaced.fingerprint).toBe(base.fingerprint);
+    const replace = await harness.json<Record<string, unknown>>(
+      "/api/keys",
+      uploadBinaryInit(replaced.binary),
+    );
+    expect(replace.response.status).toBe(409);
+
+    const detail = await harness.fetch(`/keys/${base.fingerprint}.gpg`);
+    expect(new Uint8Array(await detail.arrayBuffer())).toEqual(withSignature);
+  });
+});
+
+describe("origin and search hardening", () => {
+  it("uses PUBLIC_ORIGIN for verification links and disables dev tokens when configured", async () => {
+    const binding = new RecordingEmailBinding();
+    const harness = createHarness({
+      env: {
+        EMAIL: binding,
+        EMAIL_FROM: "verify@keys.example",
+        PUBLIC_ORIGIN: "https://keys.rnpgp.org/",
+      },
+    });
+    const { response, body } = await harness.json<UploadBody>(
+      "/api/keys",
+      uploadArmoredInit(readFixture("alice-pub.asc")),
+    );
+    expect(response.status).toBe(201);
+    expect(body.verification).toMatchObject({ dev_tokens: false, challenges: 1, sent: 1 });
+    expect(body.verification_token).toBeUndefined();
+    expect(binding.messages).toHaveLength(1);
+    expect(binding.messages[0]!.text).toContain("https://keys.rnpgp.org/verify?token=");
+    expect(binding.messages[0]!.text).not.toContain("keys.example/verify");
+
+    const devHarness = createHarness({
+      env: { PUBLIC_ORIGIN: "https://keys.rnpgp.org", ALLOW_DEV_TOKENS: "true" },
+    });
+    const devUpload = await devHarness.json<UploadBody>(
+      "/api/keys",
+      uploadArmoredInit(readFixture("alice-pub.asc")),
+    );
+    expect(devUpload.response.status).toBe(201);
+    expect(devUpload.body.verification).toMatchObject({ dev_tokens: false, challenges: 1 });
+    expect(devUpload.body.verification_token).toBeUndefined();
+  });
+
+  it("searches verified non-ASCII names case-insensitively", async () => {
+    const harness = createHarness();
+    const key = buildSyntheticKey({
+      createdAt: 1750000100,
+      uid: "Élodie Ünal <Élodie@Example.org>",
+    });
+    const upload = await harness.json<UploadBody>("/api/keys", uploadBinaryInit(key.binary));
+    expect(upload.response.status).toBe(201);
+    await verifyWithToken(harness, upload.body.verifications![0]!.token);
+
+    const byName = await harness.json<{ count: number; results: Array<{ fingerprint: string }> }>(
+      "/api/keys/search?q=" + encodeURIComponent("élodie"),
+    );
+    expect(byName.response.status).toBe(200);
+    expect(byName.body.count).toBe(1);
+    expect(byName.body.results[0]!.fingerprint).toBe(key.fingerprint);
+
+    const byUpper = await harness.json<{ count: number }>(
+      "/api/keys/search?q=" + encodeURIComponent("ÉLODIE"),
+    );
+    expect(byUpper.body.count).toBe(1);
   });
 });
 
@@ -797,7 +939,7 @@ describe("headers and routing edge cases", () => {
     expect(response.status).toBe(400);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-frame-options")).toBe("DENY");
-    expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
     expect((await response.json()).error).toBe("missing_query");
 

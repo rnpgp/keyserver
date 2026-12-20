@@ -22,6 +22,7 @@ describe("environment configuration", () => {
       emailBinding: null,
       emailFrom: null,
       maxKeyBytes: 1024 * 1024,
+      publicOrigin: null,
     });
   });
 
@@ -43,6 +44,17 @@ describe("environment configuration", () => {
     expect(loadConfig({ DB: fakeDb, MAX_KEY_BYTES: "10" }).maxKeyBytes).toBe(1024 * 1024);
     expect(loadConfig({ DB: fakeDb, MAX_KEY_BYTES: "not-a-number" }).maxKeyBytes).toBe(1024 * 1024);
     expect(loadConfig({ DB: fakeDb, MAX_KEY_BYTES: "999999999" }).maxKeyBytes).toBe(10 * 1024 * 1024);
+
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "https://keys.rnpgp.org/" }).publicOrigin).toBe(
+      "https://keys.rnpgp.org",
+    );
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "http://localhost:8787" }).publicOrigin).toBe(
+      "http://localhost:8787",
+    );
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "  " }).publicOrigin).toBeNull();
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "javascript:alert(1)" }).publicOrigin).toBeNull();
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "https://keys.example/path" }).publicOrigin).toBeNull();
+    expect(loadConfig({ DB: fakeDb, PUBLIC_ORIGIN: "https://user@keys.example" }).publicOrigin).toBeNull();
   });
 });
 

@@ -11,6 +11,8 @@ import {
 } from "./packets";
 
 export const DEFAULT_MAX_KEY_BYTES = 1024 * 1024;
+export const MAX_UID_BYTES = 1024;
+export const MAX_UIDS = 20;
 
 export interface ParsedUid {
   uid: string;
@@ -53,6 +55,9 @@ const ALLOWED_TAGS = new Set<number>([
 
 function looksLikeArmor(bytes: Uint8Array): boolean {
   let index = 0;
+  if ((bytes.length >= 3) && (bytes[0] === 0xef) && (bytes[1] === 0xbb) && (bytes[2] === 0xbf)) {
+    index = 3;
+  }
   while (
     index < bytes.length &&
     (bytes[index] === 0x20 || bytes[index] === 0x09 || bytes[index] === 0x0a || bytes[index] === 0x0d)
@@ -253,6 +258,7 @@ const EMAIL_PATTERN = /^[^\s<>()@]+@[^\s<>()@]+$/;
 export function normalizeEmail(candidate: string): string | null {
   const email = candidate.trim().toLowerCase();
   if (email.length < 3 || email.length > 254) return null;
+  if (/[\u0000-\u001f\u007f]/.test(email)) return null;
   if (!EMAIL_PATTERN.test(email)) return null;
   return email;
 }
@@ -348,6 +354,7 @@ export async function parsePublicKey(
 
   let primary: KeyPacketInfo | null = null;
   let subkeyCount = 0;
+  let uidPackets = 0;
   const uids: ParsedUid[] = [];
   const seenUids = new Set<string>();
   const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -362,8 +369,15 @@ export async function parsePublicKey(
       await parseKeyPacket(packet.body);
       subkeyCount++;
     } else if (packet.tag === TAG_USER_ID) {
+      uidPackets++;
+      if (uidPackets > MAX_UIDS) {
+        throw new OpenPgpError("invalid_uid", "Key block contains too many User ID packets.");
+      }
       if (packet.body.length === 0) {
         throw new OpenPgpError("invalid_uid", "A User ID packet is empty.");
+      }
+      if (packet.body.length > MAX_UID_BYTES) {
+        throw new OpenPgpError("invalid_uid", "A User ID packet is too large.");
       }
       let uid: string;
       try {
@@ -373,6 +387,9 @@ export async function parsePublicKey(
       }
       if (uid.includes("\u0000")) {
         throw new OpenPgpError("invalid_uid", "A User ID packet contains a NUL byte.");
+      }
+      if (/[\u0001-\u001f\u007f]/.test(uid)) {
+        throw new OpenPgpError("invalid_uid", "A User ID packet contains a control character.");
       }
       if (!seenUids.has(uid)) {
         seenUids.add(uid);

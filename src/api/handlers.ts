@@ -86,7 +86,11 @@ export async function handleUploadApi(ctx: RequestContext): Promise<Response> {
   let input: string | Uint8Array;
 
   if (media === "application/json") {
-    const raw = await readBodyText(ctx.request, armoredLimit + JSON_WRAPPER_ALLOWANCE, "key_too_large");
+    const raw = await readBodyText(
+      ctx.request,
+      armoredLimit + Math.ceil(maxKeyBytes / 48) + JSON_WRAPPER_ALLOWANCE,
+      "key_too_large",
+    );
     let data: unknown;
     try {
       data = JSON.parse(raw);

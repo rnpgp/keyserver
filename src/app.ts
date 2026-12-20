@@ -49,7 +49,10 @@ const ROUTES: RouteDef[] = [
     pattern: /^\/publish$/,
     methods: { GET: web.handlePublishPage, POST: web.handlePublishSubmit },
   },
-  { pattern: /^\/verify$/, methods: { GET: web.handleVerifyPage } },
+  {
+    pattern: /^\/verify$/,
+    methods: { GET: web.handleVerifyPage, POST: web.handleVerifyPage },
+  },
   { pattern: /^\/docs$/, methods: { GET: web.handleDocsPage } },
   { pattern: /^\/robots\.txt$/, methods: { GET: web.handleRobots } },
   { pattern: /^\/sitemap\.xml$/, methods: { GET: web.handleSitemap } },
@@ -120,7 +123,7 @@ export function createApp(env: Env): App {
       const base: RequestContext = {
         request,
         url,
-        origin: url.origin,
+        origin: config.publicOrigin ?? url.origin,
         params: {},
         env,
         config,
