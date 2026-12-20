@@ -18,7 +18,10 @@ import {
 } from "./domain/token";
 import {
   OpenPgpError,
+  bytesToHex,
+  parsePackets,
   parsePublicKey,
+  TAG_SIGNATURE,
   type ParsedUid,
 } from "./opengp";
 import type {
@@ -170,6 +173,50 @@ export interface UploadContext {
   now: number;
 }
 
+function packetIdentity(packet: { tag: number; body: Uint8Array }): string {
+  return `${packet.tag}:${bytesToHex(packet.body)}`;
+}
+
+function countPackets(binary: Uint8Array): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const packet of parsePackets(binary)) {
+    const id = packetIdentity(packet);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Existing key material is append-only for public uploads: an update may add
+ * signatures (for example a revocation signature) but must never remove
+ * existing packets or add UIDs/subkeys outside a verified self-certification.
+ */
+function validateKeyUpdate(existingBinary: Uint8Array, incomingBinary: Uint8Array): void {
+  const existing = countPackets(existingBinary);
+  const incoming = countPackets(incomingBinary);
+  for (const [id, count] of existing) {
+    if ((incoming.get(id) ?? 0) < count) {
+      throw new AppError(
+        409,
+        "key_update_conflict",
+        "An update cannot remove packets or signatures from an existing key.",
+      );
+    }
+  }
+  for (const [id, count] of incoming) {
+    const existingCount = existing.get(id) ?? 0;
+    if (count <= existingCount) continue;
+    const tag = Number(id.slice(0, id.indexOf(":")));
+    if (tag !== TAG_SIGNATURE) {
+      throw new AppError(
+        409,
+        "key_update_conflict",
+        "An update to an existing key may only add signature packets.",
+      );
+    }
+  }
+}
+
 export async function processUpload(
   input: string | Uint8Array,
   context: UploadContext,
@@ -187,15 +234,23 @@ export async function processUpload(
   }
 
   const existing = await store.getKey(parsed.fingerprint);
+  if (existing) {
+    validateKeyUpdate(existing.key_material, parsed.binary);
+  }
   const existingUids = existing ? await store.getAllUids(parsed.fingerprint) : [];
   const existingByUid = new Map(existingUids.map((row) => [row.uid, row]));
+  const liveChallenges = existing
+    ? await store.liveChallengeEmails(parsed.fingerprint, now)
+    : new Set<string>();
 
-  // One challenge per distinct email address that still needs verification.
+  // One challenge per distinct email address that still needs verification;
+  // do not resend while an unexpired challenge is already pending.
   const pendingEmails = new Map<string, string>();
   for (const uid of parsed.uids) {
     if (uid.email === null) continue;
     const current = existingByUid.get(uid.uid);
     if (current?.verified === 1) continue;
+    if (liveChallenges.has(uid.email.toLowerCase())) continue;
     if (!pendingEmails.has(uid.email)) pendingEmails.set(uid.email, uid.uid);
   }
 
@@ -245,9 +300,11 @@ export async function processUpload(
   }
 
   const mailConfigured = config.emailBinding !== null && config.emailFrom !== null;
-  const devTokens = config.allowDevTokens && config.emailBinding === null;
+  const devTokens =
+    config.allowDevTokens && config.emailBinding === null && config.publicOrigin === null;
   let sent = 0;
   let failed = 0;
+  const failedTokenHashes: string[] = [];
   const challenges: UploadChallenge[] = [];
   for (const item of generated) {
     let delivered = false;
@@ -261,10 +318,17 @@ export async function processUpload(
       });
       delivered = await sendVerificationEmail(config.emailBinding, config.emailFrom, message);
       if (delivered) sent++;
-      else failed++;
+      else {
+        failed++;
+        failedTokenHashes.push(item.tokenHash);
+      }
     }
     challenges.push({ email: item.email, uid: item.uid, token: item.token, url: item.url, sent: delivered });
   }
+
+  // A challenge whose mail could not be delivered is removed so the next
+  // publish attempt can retry instead of waiting for expiry.
+  await store.deleteChallengesByTokenHashes(failedTokenHashes);
 
   let mail: MailStatus;
   if (challenges.length === 0) mail = "not_needed";

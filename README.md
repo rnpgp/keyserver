@@ -2,14 +2,16 @@
 
 Public OpenPGP keyserver and portal for [keys.rnpgp.org](https://keys.rnpgp.org), built as a Cloudflare Worker with D1 and a server-rendered RNP-branded frontend.
 
-- Validates OpenPGP public keys structurally before storing them: ASCII armor with CRC-24, old- and new-format binary packets, public key/subkey/User ID parsing, v4/v6 fingerprint and key ID extraction, secret-key rejection, size limits, and trailing-garbage checks.
-- Verifies email addresses with one-time, hashed, 24-hour tokens sent through Cloudflare's Email binding. Only verified User IDs appear in search results and public key metadata.
+- Validates OpenPGP public keys structurally before storing them: ASCII armor with CRC-24, old- and new-format binary packets, public key/subkey/User ID parsing, v4/v6 fingerprint and key ID extraction, secret-key rejection, size limits, User ID limits, and trailing-garbage checks.
+- Verifies email addresses with one-time, hashed, 24-hour tokens sent through Cloudflare's Email binding. Opening a verification link shows a confirmation form; submitting it consumes the token. Only verified User IDs appear in search results and public key metadata.
 - Serves `.asc` (ASCII-armored, `application/pgp-keys`) and `.gpg` (exact binary, `application/octet-stream`) downloads with ETag/304 and HEAD support.
 - Includes a server-rendered frontend with progressive enhancement: live lookup, search, key detail pages, publish flow, verification pages, API docs, and a strict Content-Security-Policy.
 
 ## Revocation publication
 
 Publish a revoked key by uploading the updated transferable public key block containing the key revocation signature through `POST /api/keys`. The complete binary key block is stored and served unchanged. There is no separate detached-revocation submission endpoint because no standard keyserver revocation API exists yet; unverified User IDs stay hidden from search while the updated key remains downloadable by fingerprint.
+
+Updates to an existing fingerprint are append-only: existing packets and signatures must remain, and only new signature packets may be added. Removing packets (for example reverting a revocation), replacing key material, or injecting a new User ID or subkey returns `409 key_update_conflict`.
 
 ## Requirements
 
@@ -34,7 +36,7 @@ npx wrangler d1 migrations apply rnp-keyserver --local --config wrangler.example
 npx wrangler dev --config wrangler.example.toml
 ```
 
-For local verification without a mail binding, set `ALLOW_DEV_TOKENS = "true"` in a local config and the upload response includes `verification_token` and `verification_url`. Never set it in production.
+For local verification without a mail binding, set `ALLOW_DEV_TOKENS = "true"` in a local config and leave `PUBLIC_ORIGIN` unset; the upload response then includes `verification_token` and `verification_url`. Never set `ALLOW_DEV_TOKENS` in production. In production, set `PUBLIC_ORIGIN` (for example `https://keys.rnpgp.org`) so verification links use the canonical origin and dev tokens stay disabled.
 
 ## Self-hosting
 
@@ -58,7 +60,7 @@ The guide covers the Worker and D1 setup, migrations, `OPS_TOKEN`, the optional 
 | `src/web/` | Server-rendered HTML: escaping template, layout, brand icons, Keyline Lens motif, pages, and HTML route handlers. |
 | `src/app.ts`, `src/index.ts` | Route table, security headers, error handling, and the thin Worker entrypoint. |
 | `migrations/` | D1 SQL migrations (`0001_init.sql`). |
-| `public/` | Static assets served by Wrangler: `styles.css`, `app.js`, `theme.js`, self-hosted IBM Plex fonts, favicons, and brand SVGs/OG image. |
+| `public/` | Static assets served by Wrangler: `styles.css`, `app.js`, `theme.js`, self-hosted IBM Plex fonts (with their SIL OFL license in `fonts/OFL.txt`), favicons, brand SVGs/OG image, and `_headers` for static-asset security and cache headers. |
 | `test/` | Vitest suites driving the real app through `app.fetch` against real migrations via `node:sqlite`. |
 | `scripts/instance-new.mjs` | Instance configuration scaffolder. |
 | `docs/deploy.md` | Deployment, operations, and API reference. |

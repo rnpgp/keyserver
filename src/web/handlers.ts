@@ -14,6 +14,7 @@ import {
   renderNotFoundPage,
   renderPublishPage,
   renderSearchPage,
+  renderVerifyConfirmPage,
   renderVerifyPage,
 } from "./pages";
 
@@ -155,9 +156,45 @@ export async function handlePublishSubmit(ctx: RequestContext): Promise<Response
 }
 
 export async function handleVerifyPage(ctx: RequestContext): Promise<Response> {
+  const method = ctx.request.method.toUpperCase();
+  if (method === "POST") {
+    const media = requestMediaType(ctx.request);
+    let token: string | null = null;
+    if (media === "application/x-www-form-urlencoded") {
+      let bytes: Uint8Array;
+      try {
+        bytes = await readBodyBytes(ctx.request, 16 * 1024, "payload_too_large");
+      } catch (cause) {
+        if (cause instanceof AppError) {
+          return htmlResponse(
+            renderVerifyPage(ctx, {
+              ok: false,
+              status: 400,
+              code: "invalid_token",
+              message: cause.message,
+            }),
+            400,
+            { "Cache-Control": "no-store" },
+          );
+        }
+        throw cause;
+      }
+      token = new URLSearchParams(new TextDecoder().decode(bytes)).get("token");
+    }
+    const result = await verifyToken(token, ctx.store, nowSeconds());
+    return htmlResponse(renderVerifyPage(ctx, result), result.ok ? 200 : result.status, {
+      "Cache-Control": "no-store",
+    });
+  }
+
   const token = ctx.url.searchParams.get("token");
-  const result = await verifyToken(token, ctx.store, nowSeconds());
-  return htmlResponse(renderVerifyPage(ctx, result), result.ok ? 200 : result.status, {
+  if (token === null || !/^[0-9a-fA-F]{64}$/.test(token)) {
+    const result = await verifyToken(null, ctx.store, nowSeconds());
+    return htmlResponse(renderVerifyPage(ctx, result), result.ok ? 200 : result.status, {
+      "Cache-Control": "no-store",
+    });
+  }
+  return htmlResponse(renderVerifyConfirmPage(ctx, token), 200, {
     "Cache-Control": "no-store",
   });
 }

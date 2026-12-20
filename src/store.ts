@@ -267,7 +267,7 @@ export class KeyserverStore {
        WHERE EXISTS (
          SELECT 1 FROM uids u
          WHERE u.fingerprint = k.fingerprint AND u.verified = 1
-           AND (LOWER(u.uid) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(u.name, '')) LIKE ? ESCAPE '\\')
+           AND (u.uid_lower LIKE ? ESCAPE '\\' OR COALESCE(u.name_lower, '') LIKE ? ESCAPE '\\')
        )
        ORDER BY k.updated_at DESC, k.fingerprint ASC
        LIMIT ?`,
@@ -331,13 +331,31 @@ export class KeyserverStore {
       statements.push(
         this.db
           .prepare(
-            `INSERT INTO uids (fingerprint, uid, email, name, verified, verified_at, is_primary, created_at)
-             VALUES (?, ?, ?, ?, 0, NULL, ?, ?)
+            `INSERT INTO uids (fingerprint, uid, uid_lower, email, name, name_lower, verified, verified_at, is_primary, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)
              ON CONFLICT(fingerprint, uid) DO NOTHING`,
           )
-          .bind(key.fingerprint, uid.uid, uid.email, uid.name, isPrimary, input.now),
+          .bind(
+            key.fingerprint,
+            uid.uid,
+            uid.uid.toLowerCase(),
+            uid.email,
+            uid.name,
+            (uid.name ?? "").toLowerCase(),
+            isPrimary,
+            input.now,
+          ),
       );
     }
+
+    statements.push(
+      this.db
+        .prepare(
+          `DELETE FROM verification_challenges
+           WHERE expires_at <= ? OR (consumed_at IS NOT NULL AND consumed_at <= ?)`,
+        )
+        .bind(input.now, input.now - 7 * 24 * 60 * 60),
+    );
 
     for (const challenge of input.challenges) {
       statements.push(
@@ -360,6 +378,23 @@ export class KeyserverStore {
 
     await this.db.batch(statements);
     return { created: existing === undefined };
+  }
+
+  async liveChallengeEmails(fingerprint: string, now: number): Promise<Set<string>> {
+    const rows = await this.all<{ email: string }>(
+      `SELECT DISTINCT email FROM verification_challenges
+       WHERE fingerprint = ? AND consumed_at IS NULL AND expires_at > ?`,
+      [fingerprint, now],
+    );
+    return new Set(rows.map((row) => String(row.email).toLowerCase()));
+  }
+
+  async deleteChallengesByTokenHashes(tokenHashes: string[]): Promise<void> {
+    if (tokenHashes.length === 0) return;
+    const statements = tokenHashes.map((hash) =>
+      this.db.prepare("DELETE FROM verification_challenges WHERE token_hash = ?").bind(hash),
+    );
+    await this.db.batch(statements);
   }
 
   async consumeVerificationToken(tokenHash: string, now: number): Promise<ConsumeTokenOutcome> {

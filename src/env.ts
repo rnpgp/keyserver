@@ -22,6 +22,7 @@ export interface Env {
   EMAIL_FROM?: string;
   SERVICE_NAME?: string;
   MAX_KEY_BYTES?: string;
+  PUBLIC_ORIGIN?: string;
 }
 
 export interface Config {
@@ -31,6 +32,7 @@ export interface Config {
   emailBinding: EmailBindingLike | null;
   emailFrom: string | null;
   maxKeyBytes: number;
+  publicOrigin: string | null;
 }
 
 export const DEFAULT_SERVICE_NAME = "keys.rnpgp.org";
@@ -50,6 +52,21 @@ function parseMaxKeyBytes(value: string | undefined): number {
   return Math.min(parsed, HARD_MAX_KEY_BYTES);
 }
 
+function parsePublicOrigin(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    if ((url.protocol !== "https:") && (url.protocol !== "http:")) return null;
+    if (url.username || url.password || (url.pathname !== "/") || url.search || url.hash) {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function loadConfig(env: Env): Config {
   const serviceName = env.SERVICE_NAME?.trim() || DEFAULT_SERVICE_NAME;
   const opsToken = env.OPS_TOKEN !== undefined && env.OPS_TOKEN.length > 0 ? env.OPS_TOKEN : null;
@@ -61,5 +78,6 @@ export function loadConfig(env: Env): Config {
     emailBinding: env.EMAIL ?? null,
     emailFrom,
     maxKeyBytes: parseMaxKeyBytes(env.MAX_KEY_BYTES),
+    publicOrigin: parsePublicOrigin(env.PUBLIC_ORIGIN),
   };
 }

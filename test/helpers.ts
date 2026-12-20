@@ -229,6 +229,14 @@ export function uploadArmoredInit(armored: string, contentType = "text/plain"): 
   };
 }
 
+export function verifyFormInit(token: string, method = "POST"): RequestInit {
+  return {
+    method,
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token }).toString(),
+  };
+}
+
 export function uploadBinaryInit(binary: Uint8Array): RequestInit {
   return {
     method: "POST",

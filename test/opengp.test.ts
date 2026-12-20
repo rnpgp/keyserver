@@ -117,6 +117,11 @@ describe("OpenPGP fixtures", () => {
     const parsed = await parsePublicKey(withoutChecksum);
     expect(parsed.fingerprint).toBe(ALICE_FP);
   });
+
+  it("accepts a UTF-8 BOM before the armor", async () => {
+    const parsed = await parsePublicKey("\ufeff" + readFixture("alice-pub.asc"));
+    expect(parsed.fingerprint).toBe(ALICE_FP);
+  });
 });
 
 describe("v6 public keys", () => {
@@ -349,6 +354,23 @@ describe("Packet parsing", () => {
     await expectOpenPgpError(parsePublicKey(concat(prefix, newPacket(13, new Uint8Array(0)))), "invalid_uid");
     await expectOpenPgpError(parsePublicKey(concat(prefix, newPacket(13, new Uint8Array([0xff, 0xfe])))), "invalid_uid");
     await expectOpenPgpError(parsePublicKey(concat(prefix, newPacket(13, concat(ascii("Bad"), new Uint8Array([0]), ascii("Uid"))))), "invalid_uid");
+    await expectOpenPgpError(
+      parsePublicKey(concat(prefix, newPacket(13, ascii("Control\u0007Uid <ctl@example.org>")))),
+      "invalid_uid",
+    );
+    await expectOpenPgpError(
+      parsePublicKey(concat(prefix, newPacket(13, ascii("Line\nBreak <line@example.org>")))),
+      "invalid_uid",
+    );
+    await expectOpenPgpError(
+      parsePublicKey(concat(prefix, newPacket(13, new Uint8Array(1025).fill(0x41)))),
+      "invalid_uid",
+    );
+    const manyUids = [prefix];
+    for (let i = 0; i < 21; i += 1) {
+      manyUids.push(newPacket(13, ascii(`User ${i} <user${i}@example.org>`)));
+    }
+    await expectOpenPgpError(parsePublicKey(concat(...manyUids)), "invalid_uid");
   });
 
   it("accepts an unknown algorithm with opaque key material", async () => {
@@ -389,6 +411,21 @@ describe("Limits", () => {
     const bogus = new Uint8Array([0xc6, 255, 0xff, 0xff, 0xff, 0xff]);
     await expectOpenPgpError(parsePublicKey(bogus), "truncated_packet");
   });
+
+  it("rejects partial packets that contain too many chunks", () => {
+    const chunks: Uint8Array[] = [new Uint8Array([0xcd])];
+    for (let i = 0; i < 4097; i += 1) {
+      chunks.push(new Uint8Array([0xe0, 0x61]));
+    }
+    const stream = concat(...chunks);
+    try {
+      parsePackets(stream);
+      throw new Error("Expected parsePackets to reject too many partial chunks");
+    } catch (cause) {
+      expect(cause).toBeInstanceOf(OpenPgpError);
+      expect((cause as OpenPgpError).code).toBe("invalid_packet");
+    }
+  });
 });
 
 describe("User ID parsing", () => {
@@ -424,6 +461,8 @@ describe("User ID parsing", () => {
     expect(normalizeEmail("space in@example.org")).toBeNull();
     expect(normalizeEmail("a@b")).toBe("a@b");
     expect(normalizeEmail("")).toBeNull();
+    expect(normalizeEmail("bad\u0007@example.org")).toBeNull();
+    expect(normalizeEmail("bad\n@example.org")).toBeNull();
   });
 });
 

@@ -17,8 +17,10 @@ CREATE TABLE uids (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   fingerprint TEXT NOT NULL,
   uid TEXT NOT NULL,
+  uid_lower TEXT NOT NULL DEFAULT '',
   email TEXT,
   name TEXT,
+  name_lower TEXT NOT NULL DEFAULT '',
   verified INTEGER NOT NULL DEFAULT 0,
   verified_at INTEGER,
   is_primary INTEGER NOT NULL DEFAULT 0,
@@ -28,6 +30,7 @@ CREATE TABLE uids (
 );
 
 CREATE INDEX idx_uids_fingerprint ON uids (fingerprint);
+CREATE UNIQUE INDEX idx_uids_primary ON uids (fingerprint) WHERE is_primary = 1;
 CREATE INDEX idx_uids_email_verified ON uids (email, verified);
 CREATE INDEX idx_uids_verified ON uids (verified);
 

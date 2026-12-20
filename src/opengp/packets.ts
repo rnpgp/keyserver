@@ -15,6 +15,7 @@ export const TAG_PUBLIC_SUBKEY = 14;
 export const TAG_USER_ATTRIBUTE = 17;
 
 const MAX_PACKETS = 10_000;
+const MAX_PARTIAL_CHUNKS = 4096;
 
 function truncated(message = "The OpenPGP packet stream is truncated."): OpenPgpError {
   return new OpenPgpError("truncated_packet", message);
@@ -132,6 +133,12 @@ export function parsePackets(bytes: Uint8Array): Packet[] {
         let length = info.length;
         let partial = true;
         while (partial) {
+          if (chunks.length >= MAX_PARTIAL_CHUNKS) {
+            throw new OpenPgpError(
+              "invalid_packet",
+              "Partial packet contains too many chunks.",
+            );
+          }
           if (offset + length > bytes.length) {
             throw truncated(`Partial packet ${packets.length + 1} (tag ${tag}) is truncated.`);
           }
@@ -144,6 +151,12 @@ export function parsePackets(bytes: Uint8Array): Packet[] {
         }
         if (offset + length > bytes.length) {
           throw truncated(`Partial packet ${packets.length + 1} (tag ${tag}) is truncated.`);
+        }
+        if (chunks.length >= MAX_PARTIAL_CHUNKS) {
+          throw new OpenPgpError(
+            "invalid_packet",
+            "Partial packet contains too many chunks.",
+          );
         }
         chunks.push(bytes.subarray(offset, offset + length));
         offset += length;
