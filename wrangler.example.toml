@@ -1,0 +1,41 @@
+#:schema node_modules/wrangler/config-schema.json
+# Sample Wrangler configuration for the RNP keyserver.
+#
+# Copy this file to a deployment config (or run `npm run instance:new -- <name>`)
+# and replace database_id with the ID printed by `wrangler d1 create`.
+# No credentials, account IDs, or secrets belong in this file. Put OPS_TOKEN in
+# a Wrangler secret: `wrangler secret put OPS_TOKEN`.
+
+name = "rnp-keyserver"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+# Static assets (styles, client scripts, self-hosted fonts, brand SVGs, favicons)
+# are served from ./public. Routes not present there fall through to the Worker.
+[assets]
+directory = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rnp-keyserver"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+SERVICE_NAME = "keys.rnpgp.org"
+# NEVER enable this in production. It returns verification tokens in upload
+# responses for local testing without a mail binding.
+# ALLOW_DEV_TOKENS = "true"
+# MAX_KEY_BYTES = "1048576"
+
+# Optional Cloudflare Email Service send_email binding. Email verification
+# messages are sent when both EMAIL and EMAIL_FROM are configured.
+# [[send_email]]
+# name = "EMAIL"
+# remote = true
+
+# Optional custom domain route.
+# [[routes]]
+# pattern = "keys.rnpgp.org/*"
+# zone_name = "rnpgp.org"
