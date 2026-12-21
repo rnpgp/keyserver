@@ -19,6 +19,9 @@ function expectSecurityHeaders(response: Response, label: string): void {
   expect(response.headers.get("x-content-type-options"), `${label} nosniff`).toBe("nosniff");
   expect(response.headers.get("x-frame-options"), `${label} frame`).toBe("DENY");
   expect(response.headers.get("referrer-policy"), `${label} referrer`).toBe("no-referrer");
+  expect(response.headers.get("cross-origin-opener-policy"), `${label} coop`).toBe("same-origin");
+  expect(response.headers.get("cross-origin-resource-policy"), `${label} corp`).toBe("same-origin");
+  expect(response.headers.get("x-permitted-cross-domain-policies"), `${label} xpcdp`).toBe("none");
 }
 
 describe("end-to-end workflow", () => {
@@ -38,6 +41,7 @@ describe("end-to-end workflow", () => {
     );
     expect(upload.response.status).toBe(201);
     expectSecurityHeaders(upload.response, "upload");
+    expect(upload.response.headers.get("cache-control")).toBe("no-store");
     expect(upload.body.fingerprint).toBe(ALICE_FP);
     expect(upload.body.verification_token).toBeUndefined();
     expect((upload.body.verification as Record<string, unknown>).mail).toBe("sent");
@@ -101,6 +105,7 @@ describe("end-to-end workflow", () => {
     }>("/api/keys/search?q=alice@rnp");
     expect(search.response.status).toBe(200);
     expectSecurityHeaders(search.response, "search api");
+    expect(search.response.headers.get("cache-control")).toBe("no-store");
     expect(search.body.count).toBe(1);
     expect(search.body.results[0]!.fingerprint).toBe(ALICE_FP);
     expect(search.body.results[0]!.uids[0]).toMatchObject({ email: "alice@rnp", verified: true });

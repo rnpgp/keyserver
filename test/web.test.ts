@@ -592,6 +592,8 @@ describe("static assets and design system", () => {
     const headers = readFileSync(join(publicDir, "_headers"), "utf8");
     expect(headers).toContain("X-Content-Type-Options: nosniff");
     expect(headers).toContain("Referrer-Policy: no-referrer");
+    expect(headers).toContain("Cross-Origin-Opener-Policy: same-origin");
+    expect(headers).toContain("Cross-Origin-Resource-Policy: same-origin");
     expect(headers).toContain("/fonts/*");
     expect(headers).toContain("Cache-Control: public, max-age=31536000, immutable");
   });
