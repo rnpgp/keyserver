@@ -4,7 +4,7 @@ Public OpenPGP keyserver and portal for [keys.rnpgp.org](https://keys.rnpgp.org)
 
 - Validates OpenPGP public keys structurally before storing them: ASCII armor with CRC-24, old- and new-format binary packets, public key/subkey/User ID parsing, v4/v6 fingerprint and key ID extraction, secret-key rejection, size limits, User ID limits, and trailing-garbage checks.
 - Verifies email addresses with one-time, hashed, 24-hour tokens sent through Cloudflare's Email binding. Opening a verification link shows a confirmation form; submitting it consumes the token. Only verified User IDs appear in search results and public key metadata.
-- Serves `.asc` (ASCII-armored, `application/pgp-keys`) and `.gpg` (exact binary, `application/octet-stream`) downloads with ETag/304 and HEAD support.
+- Serves `.asc` (ASCII-armored, `application/pgp-keys`) and `.gpg` (exact binary, `application/octet-stream`) downloads with ETag/304 and HEAD support. Dynamic responses default to `Cache-Control: no-store`, and all responses carry CSP, COOP/CORP, `X-Permitted-Cross-Domain-Policies: none`, `Referrer-Policy: no-referrer`, and HSTS.
 - Includes a server-rendered frontend with progressive enhancement: live lookup, search, key detail pages, publish flow, verification pages, API docs, and a strict Content-Security-Policy.
 
 ## Revocation publication

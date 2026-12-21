@@ -461,6 +461,14 @@ describe("User ID parsing", () => {
     expect(normalizeEmail("space in@example.org")).toBeNull();
     expect(normalizeEmail("a@b")).toBe("a@b");
     expect(normalizeEmail("")).toBeNull();
+    expect(normalizeEmail("@example.org")).toBeNull();
+    expect(normalizeEmail("alice@")).toBeNull();
+    expect(normalizeEmail("alice@-bad.example")).toBeNull();
+    expect(normalizeEmail("alice@bad-.example")).toBeNull();
+    expect(normalizeEmail("alice@bad..example")).toBeNull();
+    expect(normalizeEmail(".alice@example.org")).toBeNull();
+    expect(normalizeEmail("alice..bob@example.org")).toBeNull();
+    expect(normalizeEmail(`${"a".repeat(65)}@example.org`)).toBeNull();
     expect(normalizeEmail("bad\u0007@example.org")).toBeNull();
     expect(normalizeEmail("bad\n@example.org")).toBeNull();
   });

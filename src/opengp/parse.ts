@@ -252,14 +252,32 @@ async function parseKeyPacket(body: Uint8Array): Promise<KeyPacketInfo> {
   };
 }
 
-const EMAIL_PATTERN = /^[^\s<>()@]+@[^\s<>()@]+$/;
+const EMAIL_LOCAL_INVALID = /[\s\u0000-\u001f\u007f<>()@,;:"\[\]\\]/;
+const DOMAIN_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function isValidEmailLocal(local: string): boolean {
+  if (local.length === 0 || local.length > 64) return false;
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
+  return !EMAIL_LOCAL_INVALID.test(local);
+}
+
+function isValidEmailDomain(domain: string): boolean {
+  if (domain.length === 0 || domain.length > 253) return false;
+  const labels = domain.split(".");
+  if (labels.length === 0 || labels.length > 127) return false;
+  return labels.every((label) => DOMAIN_LABEL_PATTERN.test(label));
+}
 
 /** Normalizes a candidate User ID email address, or returns null when invalid. */
 export function normalizeEmail(candidate: string): string | null {
   const email = candidate.trim().toLowerCase();
   if (email.length < 3 || email.length > 254) return null;
   if (/[\u0000-\u001f\u007f]/.test(email)) return null;
-  if (!EMAIL_PATTERN.test(email)) return null;
+  const at = email.lastIndexOf("@");
+  if (at <= 0 || at !== email.indexOf("@")) return null;
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (!isValidEmailLocal(local) || !isValidEmailDomain(domain)) return null;
   return email;
 }
 

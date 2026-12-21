@@ -244,7 +244,8 @@ The Worker sets no cookies, runs no analytics, and makes no third-party requests
 
 ### Abuse controls
 
-- Structural validation rejects secret keys, malformed packets, trailing data, unsupported packet types, and unknown key versions before storage. Keys are limited to 20 User ID packets, 1024 bytes per User ID, and no control characters in User IDs or normalized emails. Packet streams are capped at 10,000 packets and partial-body packets at 4,096 chunks.
+- Structural validation rejects secret keys, malformed packets, trailing data, unsupported packet types, and unknown key versions before storage. Keys are limited to 20 User ID packets, 1024 bytes per User ID, and no control characters in User IDs or normalized emails. Normalized email addresses require a valid dot-atom local part (up to 64 characters) and syntactically valid DNS labels. Packet streams are capped at 10,000 packets and partial-body packets at 4,096 chunks.
+- Dynamic responses without an explicit cache policy default to `Cache-Control: no-store`; key downloads keep their explicit public cache policy.
 - Existing keys are append-only: updates may add signature packets only. Removing packets, replacing key material, or injecting new User IDs/subkeys returns `409 key_update_conflict`.
 - Keys are limited to `MAX_KEY_BYTES` (default 1 MiB). Search terms are limited to 200 characters and results to 50 keys. JSON uploads allow the armored allowance plus Base64/JSON framing and a 64 KiB wrapper allowance.
 - Verification tokens are 32 random bytes, stored only as SHA-256 hashes, single use, and expire after 24 hours. A live challenge is not resent on duplicate uploads.
@@ -499,6 +500,9 @@ curl -X DELETE "https://keys.rnpgp.org/api/keys/73EDCC9119AFC8E2DBBDCDE504514096
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+  X-Permitted-Cross-Domain-Policies: none
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   ```
 
