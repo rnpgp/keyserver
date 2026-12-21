@@ -41,6 +41,12 @@ export function decodeBase64(input: string): Uint8Array {
     const c1 = decodeChar(input[i + 1]!, isLast, dataEnd, i + 1);
     const c2 = isLast && padding === 2 ? 0 : decodeChar(input[i + 2]!, isLast, dataEnd, i + 2);
     const c3 = isLast && padding >= 1 ? 0 : decodeChar(input[i + 3]!, isLast, dataEnd, i + 3);
+    if (isLast && padding === 2 && (c1 & 0x0f) !== 0) {
+      throw new Base64DecodeError("Non-zero base64 padding bits");
+    }
+    if (isLast && padding === 1 && (c2 & 0x03) !== 0) {
+      throw new Base64DecodeError("Non-zero base64 padding bits");
+    }
     const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
     if (outIndex < out.length) out[outIndex++] = (triple >> 16) & 0xff;
     if (outIndex < out.length) out[outIndex++] = (triple >> 8) & 0xff;
