@@ -332,7 +332,12 @@ export async function parsePublicKey(
       if (input.length > maxArmored) {
         throw new OpenPgpError("key_too_large", `Public keys are limited to ${maxBytes} bytes.`);
       }
-      const text = new TextDecoder("utf-8").decode(input);
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(input);
+      } catch {
+        throw new OpenPgpError("invalid_armor", "Armored key input is not valid UTF-8.");
+      }
       binary = decodeArmor(text);
       if (binary.length > maxBytes) {
         throw new OpenPgpError("key_too_large", `Public keys are limited to ${maxBytes} bytes.`);

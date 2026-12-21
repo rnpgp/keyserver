@@ -97,6 +97,14 @@ describe("OpenPGP fixtures", () => {
     expect(fromBinary).toEqual(fromArmor);
   });
 
+  it("rejects control characters in armor headers", async () => {
+    const armored = readFixture("alice-pub.asc").replace(
+      "-----BEGIN PGP PUBLIC KEY BLOCK-----\n",
+      "-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: bad\u0007value\n",
+    );
+    await expectOpenPgpError(parsePublicKey(armored), "invalid_armor");
+  });
+
   it("accepts CRLF armor and armor headers", async () => {
     const armored = readFixture("alice-pub.asc");
     const withHeaders = armored.replace(
@@ -176,6 +184,9 @@ describe("CRC-24 and base64", () => {
     expect(() => decodeBase64("ab!d")).toThrow(Base64DecodeError);
     expect(() => decodeBase64("ab=c")).toThrow(Base64DecodeError);
     expect(() => decodeBase64("====")).toThrow(Base64DecodeError);
+    expect(decodeBase64("AQ==")).toEqual(new Uint8Array([1]));
+    expect(() => decodeBase64("AR==")).toThrow(Base64DecodeError);
+    expect(() => decodeBase64("AAB=")).toThrow(Base64DecodeError);
   });
 });
 

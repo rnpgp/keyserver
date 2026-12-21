@@ -43,7 +43,7 @@ export function decodeArmor(input: string): Uint8Array {
   while (index < lines.length) {
     const line = lines[index]!.trimEnd();
     if (line === "") break;
-    if (!/^[A-Za-z][A-Za-z0-9-]*: ?/.test(line)) {
+    if (!/^[A-Za-z][A-Za-z0-9-]*: ?/.test(line) || /[\u0000-\u001f\u007f]/.test(line)) {
       throw new OpenPgpError("invalid_armor", "Armor headers must contain a name and a value separated by a colon.");
     }
     index++;
