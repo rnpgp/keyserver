@@ -28,6 +28,8 @@ const ROUTES: RouteDef[] = [
     paramNames: ["fingerprint"],
   },
   { pattern: /^\/api\/verify$/, methods: { POST: api.handleVerifyApi } },
+  { pattern: /^\/\.well-known\/security\.txt$/, methods: { GET: api.handleSecurityTxt } },
+  { pattern: /^\/security\.txt$/, methods: { GET: api.handleSecurityTxt } },
   {
     pattern: /^\/keys\/([0-9A-Fa-f]+)\.(asc|gpg)$/,
     methods: { GET: api.handleDownload },

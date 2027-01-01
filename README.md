@@ -87,4 +87,5 @@ Tests run the real app through `app.fetch` and real SQL migrations applied to an
 - License: [BSD-2-Clause](LICENSE)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Security policy: [SECURITY.md](SECURITY.md)
+- Keyserver policy, abuse handling and federation: [docs/policy.md](docs/policy.md)
 - RNP project: <https://www.rnpgp.org/>

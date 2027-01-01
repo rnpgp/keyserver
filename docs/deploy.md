@@ -255,7 +255,7 @@ The Worker sets no cookies, runs no analytics, and makes no third-party requests
 
 ### Reporting problems
 
-Follow [SECURITY.md](../SECURITY.md) for vulnerability reports. For abusive keys, delete them with the operator token and contact the site operator.
+Follow [SECURITY.md](../SECURITY.md) for vulnerability reports. For abusive keys, delete them with the operator token and contact the site operator. The public abuse, removal, threat-model and federation policy is in [docs/policy.md](policy.md); a machine-readable security contact is served at `/.well-known/security.txt`.
 
 ## 8. Instance scaffolding
 

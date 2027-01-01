@@ -4,7 +4,7 @@ import { nowSeconds } from "../domain/time";
 import { isAuthorizedOps } from "../http/auth";
 import type { RequestContext } from "../http/context";
 import { isPlainObject, readBodyBytes, readBodyText, requestMediaType } from "../http/request";
-import { errorResponse, htmlResponse, jsonResponse } from "../http/response";
+import { errorResponse, htmlResponse, jsonResponse, textResponse } from "../http/response";
 import { bytesToHex, encodeArmor, maxArmoredKeyBytes, toArrayBuffer } from "../opengp";
 import { getKeyDetail, processUpload, searchKeys, verifyToken, type UploadResult } from "../service";
 import { renderNotFoundPage } from "../web/pages";
@@ -239,5 +239,21 @@ export async function handleDownload(ctx: RequestContext): Promise<Response> {
       "Content-Disposition": `attachment; filename="${fingerprint}.gpg"`,
       ...sharedHeaders,
     },
+  });
+}
+
+export function handleSecurityTxt(ctx: RequestContext): Response {
+  const body = [
+    "Contact: mailto:security@rnpgp.org",
+    "Contact: https://github.com/rnpgp/keyserver/security/advisories/new",
+    `Canonical: ${ctx.origin}/.well-known/security.txt`,
+    "Expires: 2027-12-31T23:59:59.000Z",
+    "Preferred-Languages: en",
+    "Policy: https://github.com/rnpgp/keyserver/blob/main/SECURITY.md",
+    "Policy: https://github.com/rnpgp/keyserver/blob/main/docs/policy.md",
+    "",
+  ].join("\n");
+  return textResponse(body, "text/plain; charset=utf-8", 200, {
+    "Cache-Control": "public, max-age=3600",
   });
 }
