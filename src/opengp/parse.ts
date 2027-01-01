@@ -1,4 +1,8 @@
 import { decodeArmor, encodeArmor } from "./armor";
+import {
+  algorithmName,
+  algorithmPublicKeyMaterialLength,
+} from "./algorithms";
 import { bytesToHex, readUint32BE } from "./bytes";
 import { OpenPgpError } from "./errors";
 import {
@@ -26,6 +30,8 @@ export interface ParsedPublicKey {
   version: number;
   algorithm: number;
   createdAt: number;
+  /** Primary key size in bits when known for the algorithm/curve, otherwise 0. */
+  keyBits: number;
   uids: ParsedUid[];
   subkeyCount: number;
   /** Exact binary key material that was validated. */
@@ -76,6 +82,7 @@ interface KeyPacketInfo {
   version: number;
   algorithm: number;
   createdAt: number;
+  keyBits: number;
   fingerprint: string;
   keyId: string;
 }
@@ -175,12 +182,87 @@ function validateAlgorithmPayload(algorithm: number, payload: Uint8Array): void 
         throw new OpenPgpError("invalid_key_packet", "Ed448 public key material must be 57 bytes.");
       }
       return;
-    default:
+    default: {
+      const expectedLength = algorithmPublicKeyMaterialLength(algorithm);
+      if (expectedLength !== null) {
+        if (payload.length !== expectedLength) {
+          throw new OpenPgpError(
+            "invalid_key_packet",
+            `${algorithmName(algorithm)} public key material must be ${expectedLength} bytes.`,
+          );
+        }
+        return;
+      }
       // Unknown or future algorithms are kept as opaque material, but must
       // still carry some public key bytes.
       if (payload.length === 0) {
         throw new OpenPgpError("invalid_key_packet", "Public key packet has no key material.");
       }
+    }
+  }
+}
+
+const CURVE_OID_BITS: Record<string, number> = {
+  "2a8648ce3d030107": 256, // NIST P-256
+  "2b81040022": 384, // NIST P-384
+  "2b81040023": 521, // NIST P-521
+  "2b2403030208010107": 256, // brainpoolP256r1
+  "2b240303020801010b": 384, // brainpoolP384r1
+  "2b240303020801010d": 512, // brainpoolP512r1
+  "2b8104000a": 256, // secp256k1
+  "2b06010401da470f01": 255, // Ed25519 (legacy EdDSA OID)
+  "2b060104019755010501": 255, // Curve25519 (legacy ECDH OID)
+};
+
+const PQC_KEY_BITS: Record<number, number> = {
+  30: 255,
+  31: 448,
+  32: 128,
+  33: 128,
+  34: 256,
+  35: 255,
+  36: 448,
+  37: 384,
+  38: 521,
+  39: 384,
+  40: 512,
+  41: 384,
+  42: 521,
+  43: 384,
+  44: 512,
+};
+
+function mpiKeyBits(payload: Uint8Array): number {
+  return payload.length >= 2 ? (payload[0]! << 8) | payload[1]! : 0;
+}
+
+function oidKeyBits(payload: Uint8Array): number {
+  if (payload.length === 0) return 0;
+  const length = payload[0]!;
+  if (length === 0 || 1 + length > payload.length) return 0;
+  return CURVE_OID_BITS[bytesToHex(payload.subarray(1, 1 + length))] ?? 0;
+}
+
+function algorithmKeyBits(algorithm: number, payload: Uint8Array): number {
+  switch (algorithm) {
+    case 1: // RSA
+    case 2: // RSA Encrypt-Only
+    case 3: // RSA Sign-Only
+    case 16: // ElGamal
+    case 17: // DSA
+      return mpiKeyBits(payload);
+    case 18: // ECDH
+    case 19: // ECDSA
+    case 22: // EdDSA
+      return oidKeyBits(payload);
+    case 25: // X25519
+    case 27: // Ed25519
+      return 255;
+    case 26: // X448
+    case 28: // Ed448
+      return 448;
+    default:
+      return PQC_KEY_BITS[algorithm] ?? 0;
   }
 }
 
@@ -205,7 +287,9 @@ async function parseKeyPacket(body: Uint8Array): Promise<KeyPacketInfo> {
     if (body.length > 0xffff) {
       throw new OpenPgpError("invalid_key_packet", "Version 4 public key packet is too large.");
     }
-    validateAlgorithmPayload(algorithm, body.subarray(6));
+    const keyPayload = body.subarray(6);
+    validateAlgorithmPayload(algorithm, keyPayload);
+    const keyBits = algorithmKeyBits(algorithm, keyPayload);
 
     // RFC 4880 §12.2: fingerprint = SHA-1(0x99 || 16-bit length || packet body)
     const hashInput = new Uint8Array(3 + body.length);
@@ -219,6 +303,7 @@ async function parseKeyPacket(body: Uint8Array): Promise<KeyPacketInfo> {
       version,
       algorithm,
       createdAt,
+      keyBits,
       fingerprint,
       keyId: fingerprint.slice(-16),
     };
@@ -231,7 +316,9 @@ async function parseKeyPacket(body: Uint8Array): Promise<KeyPacketInfo> {
   if (materialLength !== body.length - 10) {
     throw new OpenPgpError("invalid_key_packet", "Version 6 public key material length does not match the packet.");
   }
-  validateAlgorithmPayload(algorithm, body.subarray(10));
+  const keyPayload = body.subarray(10);
+  validateAlgorithmPayload(algorithm, keyPayload);
+  const keyBits = algorithmKeyBits(algorithm, keyPayload);
 
   // RFC 9580 §5.5.4: v6 fingerprint = SHA-256(0x9B || 32-bit length || packet body)
   const hashInput = new Uint8Array(5 + body.length);
@@ -247,6 +334,7 @@ async function parseKeyPacket(body: Uint8Array): Promise<KeyPacketInfo> {
     version,
     algorithm,
     createdAt,
+    keyBits,
     fingerprint,
     keyId: fingerprint.slice(0, 16),
   };
@@ -430,6 +518,7 @@ export async function parsePublicKey(
     version: primary.version,
     algorithm: primary.algorithm,
     createdAt: primary.createdAt,
+    keyBits: primary.keyBits,
     uids,
     subkeyCount,
     binary,

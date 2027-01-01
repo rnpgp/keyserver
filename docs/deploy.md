@@ -231,7 +231,7 @@ The workload is small: one D1 database, one Worker, static assets, and optional 
 ### What is shown publicly
 
 - Public keys and metadata, including all verified User IDs.
-- Only verified User IDs appear in `/api/keys/search`, `/api/keys/:fingerprint`, `/search`, `/keys/:fingerprint`, and `/sitemap.xml`. Unverified User IDs are withheld from every public surface.
+- Only verified User IDs appear in `/api/keys/search`, `/api/keys/:fingerprint`, `/search`, `/keys/:fingerprint`, `/sitemap.xml`, and the HKP/VKSM email lookups. Unverified User IDs are withheld from every public surface. Fingerprint and key ID lookups can return any stored key, including keys with no verified User IDs.
 - No raw verification tokens are ever stored or returned in production. Upload responses only return dev tokens when `ALLOW_DEV_TOKENS=true` and no `EMAIL` binding exists.
 
 ### Public-by-design data
@@ -330,6 +330,8 @@ curl -s "https://keys.rnpgp.org/api/keys/search?q=alice@example.org"
       "key_id": "0451409669FFDE3C",
       "version": 4,
       "algorithm": 22,
+      "algorithm_name": "EdDSA",
+      "algorithm_source": null,
       "created_at": 1577369391,
       "uids": [
         {
@@ -364,6 +366,46 @@ Returns the same key object for a 40- or 64-character hex fingerprint (case-inse
 - `HEAD` returns the same headers without a body.
 - Unknown fingerprints return a styled `404` HTML page.
 
+### Key metadata fields
+
+Every key object returned by the JSON API includes:
+
+- `algorithm` — the numeric OpenPGP public-key algorithm identifier.
+- `algorithm_name` — the display name (for example `EdDSA`, `ML-DSA-65 + Ed25519`, or `Algorithm 45` for an unknown identifier).
+- `algorithm_source` — `"RFC 9980"` for code points 30–36, `"draft-ietf-openpgp-nist-bp-comp"` for draft code points 37–44, or `null` for classical and unknown algorithms.
+
+Post-quantum public key material is checked for the exact length required by its algorithm. Supported identifiers are ML-DSA-65+Ed25519 (30), ML-DSA-87+Ed448 (31), SLH-DSA-SHAKE-128s/128f/256s (32–34), ML-KEM-768+X25519 (35), ML-KEM-1024+X448 (36), and the draft composites ML-KEM/ML-DSA with NIST or brainpool curves (37–44). Unknown algorithms remain accepted as opaque non-empty material.
+
+### `GET /pks/lookup?op=get&search=<fingerprint|keyid|email>`
+
+Read-only HKP lookup for common OpenPGP clients. Send a `0x`-prefixed fingerprint or key ID, a verified email address, or `<verified-email>`; returns the ASCII-armored key with `Content-Type: application/pgp-keys` and `Cache-Control: public, max-age=300`. `HEAD` is supported. A missing or invalid search returns `400`; an unknown or ambiguous `op=get` search returns `404`. Email searches match verified addresses only.
+
+`GET /pks/lookup?op=index&search=...` (with optional `options=mr`) returns the machine-readable HKP index with `Content-Type: text/plain; charset=utf-8`: an `info:<protocol>:<count>` line, one `pub:<keyid>:<algorithm>:<bits>:<created>::` line per matching key, and one `uid:<percent-encoded-uid>:<created>::` line per verified User ID. Unverified User IDs are withheld, and key expiration is not stored by the keyserver so the expiration field is empty.
+
+```sh
+curl "https://keys.rnpgp.org/pks/lookup?op=index&options=mr&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
+```
+
+### `POST /pks/add`
+
+HKP upload endpoint accepting `Content-Type: application/x-www-form-urlencoded` with a `keytext` field containing an ASCII-armored public key. It uses the same structural validation, append-only update rules and email verification workflow as `POST /api/keys`; the response is plain text (`text/plain`) with the stored fingerprint and status. Verification tokens and addresses are not returned by this plain-text endpoint; challenges are delivered through the Email binding (or remain available through the JSON API when dev tokens are enabled in local development).
+
+```sh
+curl --data-urlencode "keytext@alice-pub.asc" "https://keys.rnpgp.org/pks/add"
+```
+
+```sh
+curl "https://keys.rnpgp.org/pks/lookup?op=get&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
+```
+
+### `GET /vks/v1/by-fingerprint/<fingerprint>`, `/vks/v1/by-keyid/<keyid>`, `/vks/v1/by-email/<email>`
+
+VKSM-compatible read endpoints returning the ASCII-armored key with `Content-Type: application/pgp-keys`. Fingerprints are 40 or 64 hex characters; key IDs are 16 hex characters; email lookups match verified addresses only. Unknown, ambiguous, or malformed identifiers return `404`.
+
+```sh
+curl "https://keys.rnpgp.org/vks/v1/by-fingerprint/73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
+```
+
 ### `POST /api/keys`
 
 Content types:
@@ -373,7 +415,7 @@ Content types:
 
 Validation and behavior:
 
-- Accepts one version 4 or version 6 public key block. Rejects secret-key packets (tags 5/7) anywhere, private key armor blocks, malformed armor or CRC, unsupported packet types, malformed key material, invalid UTF-8/User IDs, control characters, User IDs over 1024 bytes or more than 20 User IDs per key, trailing bytes, truncated packets, too many partial chunks, and oversized keys.
+- Accepts one version 4 or version 6 public key block. Rejects secret-key packets (tags 5/7) anywhere, private key armor blocks, malformed armor or CRC, unsupported packet types, malformed key material (including post-quantum material with the wrong length), invalid UTF-8/User IDs, control characters, User IDs over 1024 bytes or more than 20 User IDs per key, trailing bytes, truncated packets, too many partial chunks, and oversized keys.
 - New fingerprint: `201 Created`. Existing fingerprint: `200 OK`. Updates are append-only: existing packets must remain and only new signature packets (tag 2) may be added; any other difference returns `409 key_update_conflict` and leaves the stored key untouched. Verified state for existing User IDs is preserved.
 - One challenge is created per distinct lowercase email among User IDs that are not yet verified, skipping addresses that already have a live (unexpired, unconsumed) challenge. Tokens are 32 random bytes (64 hex chars), stored as SHA-256 hashes, valid for 24 hours, single use.
 - If `EMAIL` and `EMAIL_FROM` are configured, one verification email is sent per new challenge, using `PUBLIC_ORIGIN` for the link when set. If `ALLOW_DEV_TOKENS=true`, no `EMAIL` binding exists, and `PUBLIC_ORIGIN` is unset, the response includes `verification_token`, `verification_url`, and `verifications`.
@@ -389,6 +431,8 @@ Response fields:
   "key_id": "0451409669FFDE3C",
   "version": 4,
   "algorithm": 22,
+  "algorithm_name": "EdDSA",
+  "algorithm_source": null,
   "created_at": 1577369391,
   "uids": [
     { "uid": "Alice <alice@example.org>", "name": "Alice", "email": "alice@example.org", "verified": false, "primary": true }
