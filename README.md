@@ -72,7 +72,7 @@ The guide covers the Worker and D1 setup, migrations, `OPS_TOKEN`, the optional 
 - `GET /api/keys/search?q=` — search by verified email, name substring, fingerprint prefix (4-64 hex), or key ID prefix (capped at 50 results)
 - `GET /api/keys/:fingerprint` — key metadata and verified User IDs; includes `algorithm_name` and `algorithm_source` (RFC 9980, draft-ietf-openpgp-nist-bp-comp, or null)
 - `GET /keys/:fingerprint.asc` / `.gpg` — downloads with ETag, `If-None-Match`, and HEAD
-- `GET /pks/lookup?op=get&search=` — read-only HKP lookup by fingerprint, key ID, or verified email; returns an ASCII-armored key (`application/pgp-keys`). `GET /pks/lookup?op=index&search=` returns the machine-readable HKP index (`text/plain`).
+- `GET /pks/lookup?op=get&search=` — read-only HKP lookup by fingerprint, key ID, or verified email; returns an ASCII-armored key (`application/pgp-keys`). `GET /pks/lookup?op=index&search=` returns the machine-readable HKP index (`text/plain`). `POST /pks/add` accepts form-encoded `keytext` uploads through the same validation and email-verification flow as `POST /api/keys`, without returning verification tokens.
 - `GET /vks/v1/by-fingerprint/:fingerprint`, `/vks/v1/by-keyid/:keyid`, `/vks/v1/by-email/:email` — VKSM-compatible read endpoints returning an ASCII-armored key
 - `POST /api/keys` — upload an armored or binary public key
 - `POST /api/verify` — consume a one-time verification token

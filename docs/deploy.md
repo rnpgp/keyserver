@@ -386,6 +386,14 @@ Read-only HKP lookup for common OpenPGP clients. Send a `0x`-prefixed fingerprin
 curl "https://keys.rnpgp.org/pks/lookup?op=index&options=mr&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
 ```
 
+### `POST /pks/add`
+
+HKP upload endpoint accepting `Content-Type: application/x-www-form-urlencoded` with a `keytext` field containing an ASCII-armored public key. It uses the same structural validation, append-only update rules and email verification workflow as `POST /api/keys`; the response is plain text (`text/plain`) with the stored fingerprint and status. Verification tokens and addresses are not returned by this plain-text endpoint; challenges are delivered through the Email binding (or remain available through the JSON API when dev tokens are enabled in local development).
+
+```sh
+curl --data-urlencode "keytext@alice-pub.asc" "https://keys.rnpgp.org/pks/add"
+```
+
 ```sh
 curl "https://keys.rnpgp.org/pks/lookup?op=get&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
 ```

@@ -1,9 +1,11 @@
 import { AppError } from "../domain/errors";
-import { encodeArmor, normalizeEmail, parsePublicKey } from "../opengp";
+import { encodeArmor, maxArmoredKeyBytes, normalizeEmail, parsePublicKey } from "../opengp";
 import { normalizeFingerprint } from "../domain/search";
+import { nowSeconds } from "../domain/time";
+import { readBodyText, requestMediaType } from "../http/request";
 import { TEXT_CONTENT_TYPE, textResponse } from "../http/response";
 import type { RequestContext } from "../http/context";
-import { getKeyDetail, searchKeys } from "../service";
+import { getKeyDetail, processUpload, searchKeys } from "../service";
 
 const PGP_KEY_CONTENT_TYPE = "application/pgp-keys";
 const LOOKUP_CACHE_CONTROL = "public, max-age=300";
@@ -173,4 +175,65 @@ export async function handleVksLookup(
   if (kind === "fingerprint") return keyByFingerprint(ctx, raw);
   if (kind === "keyid") return keyByKeyId(ctx, raw);
   return keyByEmail(ctx, raw);
+}
+
+/**
+ * HKP add endpoint:
+ *   POST /pks/add
+ *   Content-Type: application/x-www-form-urlencoded
+ *   keytext=<ASCII-armored public key>
+ *
+ * The key passes through the same structural validation, append-only update
+ * rules and email verification workflow as `POST /api/keys`. Verification
+ * tokens are never returned in the plain-text HKP response; challenges are
+ * delivered through the configured Email binding (or remain available only
+ * through the JSON upload API when dev tokens are enabled).
+ */
+export async function handleHkpAdd(ctx: RequestContext): Promise<Response> {
+  const media = requestMediaType(ctx.request);
+  if (media !== "application/x-www-form-urlencoded") {
+    return lookupError(
+      415,
+      "Unsupported Content-Type. Send keytext as application/x-www-form-urlencoded.",
+    );
+  }
+  const limit = Math.ceil(maxArmoredKeyBytes(ctx.config.maxKeyBytes) * 3) + 4096;
+  let body: string;
+  try {
+    body = await readBodyText(ctx.request, limit, "key_too_large");
+  } catch (cause) {
+    if (cause instanceof AppError) {
+      return lookupError(cause.status, cause.message);
+    }
+    throw cause;
+  }
+  const keytext = new URLSearchParams(body).get("keytext");
+  if (keytext === null || keytext.trim().length === 0) {
+    return lookupError(400, "Missing keytext field. Send keytext as application/x-www-form-urlencoded.");
+  }
+  try {
+    const result = await processUpload(keytext, {
+      store: ctx.store,
+      config: ctx.config,
+      origin: ctx.origin,
+      now: nowSeconds(),
+    });
+    const pending = result.verification.challenges;
+    const status = result.created ? "created" : "existing";
+    const verification =
+      pending > 0 ?
+        `verification pending for ${pending} email address${pending === 1 ? "" : "es"}`
+      : "no verification pending";
+    return textResponse(
+      `Key ${result.view.fingerprint} (${result.view.key_id}) ${status}; ${verification}.\n`,
+      TEXT_CONTENT_TYPE,
+      200,
+      { "Cache-Control": "no-store" },
+    );
+  } catch (cause) {
+    if (cause instanceof AppError) {
+      return lookupError(cause.status, cause.message);
+    }
+    throw cause;
+  }
 }

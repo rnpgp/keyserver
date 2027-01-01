@@ -79,6 +79,53 @@ describe("HKP lookup endpoint", () => {
     expect(await byEmail.text()).toContain(`pub:${ALICE_KEY_ID}:22:255:1577369391::`);
   });
 
+  it("accepts HKP add uploads through the shared validation and verification flow", async () => {
+    const harness = createHarness();
+    const form = new URLSearchParams({ keytext: ALICE_ARMOR });
+    const added = await harness.fetch("/pks/add", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+    expect(added.status).toBe(200);
+    expect(added.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await added.text()).toBe(
+      `Key ${ALICE_FP} (${ALICE_KEY_ID}) created; verification pending for 1 email address.\n`,
+    );
+
+    // The key is stored immediately and fetchable by fingerprint; its UID stays
+    // hidden from email lookup until the emailed challenge is completed.
+    await expectArmoredKey(
+      await harness.fetch(`/pks/lookup?op=get&search=0x${ALICE_FP}`),
+    );
+    expect((await harness.fetch("/pks/lookup?op=get&search=alice%40rnp")).status).toBe(404);
+
+    // Re-uploading the same key is an accepted no-op.
+    const again = await harness.fetch("/pks/add", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+    expect(again.status).toBe(200);
+    expect(await again.text()).toBe(
+      `Key ${ALICE_FP} (${ALICE_KEY_ID}) existing; no verification pending.\n`,
+    );
+
+    const missing = await harness.fetch("/pks/add", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "keytext=",
+    });
+    expect(missing.status).toBe(400);
+
+    const badType = await harness.fetch("/pks/add", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(badType.status).toBe(415);
+  });
+
   it("rejects unsupported operations and malformed searches", async () => {
     const harness = createHarness();
     expect((await harness.fetch("/pks/lookup?op=bogus&search=alice%40rnp")).status).toBe(400);

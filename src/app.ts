@@ -30,6 +30,7 @@ const ROUTES: RouteDef[] = [
   },
   { pattern: /^\/api\/verify$/, methods: { POST: api.handleVerifyApi } },
   { pattern: /^\/pks\/lookup$/, methods: { GET: lookup.handleHkpLookup } },
+  { pattern: /^\/pks\/add$/, methods: { POST: lookup.handleHkpAdd } },
   {
     pattern: /^\/vks\/v1\/by-fingerprint\/([^/]+)$/,
     methods: { GET: (ctx) => lookup.handleVksLookup(ctx, "fingerprint", ctx.params.fingerprint ?? "") },
