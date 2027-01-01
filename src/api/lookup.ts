@@ -1,5 +1,5 @@
 import { AppError } from "../domain/errors";
-import { encodeArmor, normalizeEmail } from "../opengp";
+import { encodeArmor, normalizeEmail, parsePublicKey } from "../opengp";
 import { normalizeFingerprint } from "../domain/search";
 import { TEXT_CONTENT_TYPE, textResponse } from "../http/response";
 import type { RequestContext } from "../http/context";
@@ -31,23 +31,37 @@ function normalizeHkpSearch(raw: string | null): string | null {
   return search.length === 0 ? null : search;
 }
 
+/** Percent-encodes a User ID for the machine-readable HKP index format. */
+function hkpPercentEncode(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let out = "";
+  for (const byte of bytes) {
+    const ch = String.fromCharCode(byte);
+    if (/^[A-Za-z0-9._~-]$/.test(ch)) {
+      out += ch;
+    } else {
+      out += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+    }
+  }
+  return out;
+}
+
 /**
- * HKP read endpoint for common OpenPGP clients:
+ * HKP read endpoints for common OpenPGP clients:
  *   GET /pks/lookup?op=get&search=0x<fingerprint-or-key-id>
  *   GET /pks/lookup?op=get&search=<verified-email>
- * `op=index` is not implemented because the service does not store key
- * length or expiry metadata; callers can use the JSON search API instead.
+ *   GET /pks/lookup?op=index&search=<fingerprint-keyid-email>[&options=mr]
+ *
+ * `op=get` requires a unique match and returns the ASCII-armored key.
+ * `op=index` returns the machine-readable index format (one `pub` line per
+ * matching key and one `uid` line per verified User ID). The index reports
+ * the primary key size and creation time when known; key expiry metadata is
+ * not stored by this keyserver and the expiration field is left empty.
  */
 export async function handleHkpLookup(ctx: RequestContext): Promise<Response> {
   const op = (ctx.url.searchParams.get("op") ?? "").trim().toLowerCase();
-  if (op === "index") {
-    return lookupError(
-      501,
-      "op=index is not supported by this keyserver; use op=get with a fingerprint, key ID, or verified email address.",
-    );
-  }
-  if (op !== "get") {
-    return lookupError(400, "Unsupported HKP operation. Use op=get.");
+  if ((op !== "get") && (op !== "index")) {
+    return lookupError(400, "Unsupported HKP operation. Use op=get or op=index.");
   }
   const search = normalizeHkpSearch(ctx.url.searchParams.get("search"));
   if (search === null) {
@@ -64,6 +78,28 @@ export async function handleHkpLookup(ctx: RequestContext): Promise<Response> {
   }
   if (results.results.length === 0) {
     return lookupError(404, "No key found for that search.");
+  }
+  if (op === "index") {
+    const lines = [`info:1:${results.results.length}`];
+    for (const summary of results.results) {
+      const detail = await getKeyDetail(ctx.store, summary.fingerprint);
+      if (!detail) continue;
+      let keyBits = 0;
+      try {
+        keyBits = (await parsePublicKey(detail.key.key_material)).keyBits;
+      } catch {
+        keyBits = 0;
+      }
+      lines.push(
+        `pub:${summary.key_id}:${summary.algorithm}:${keyBits}:${summary.created_at}::`,
+      );
+      for (const uid of summary.uids) {
+        lines.push(`uid:${hkpPercentEncode(uid.uid)}:${summary.created_at}::`);
+      }
+    }
+    return textResponse(`${lines.join("\n")}\n`, TEXT_CONTENT_TYPE, 200, {
+      "Cache-Control": LOOKUP_CACHE_CONTROL,
+    });
   }
   if (results.results.length > 1) {
     return lookupError(404, "More than one key matches that search; use a full fingerprint.");

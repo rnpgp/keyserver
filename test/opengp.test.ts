@@ -69,6 +69,7 @@ describe("OpenPGP fixtures", () => {
     expect(parsed.keyId).toBe(ALICE_KEY_ID);
     expect(parsed.version).toBe(4);
     expect(parsed.algorithm).toBe(22);
+    expect(parsed.keyBits).toBe(255);
     expect(parsed.createdAt).toBe(1577369391);
     expect(parsed.uids).toEqual([{ uid: "Alice <alice@rnp>", name: "Alice", email: "alice@rnp" }]);
     expect(parsed.subkeyCount).toBe(0);
@@ -86,6 +87,7 @@ describe("OpenPGP fixtures", () => {
     expect(parsed.keyId).toBe(BASIL_KEY_ID);
     expect(parsed.version).toBe(4);
     expect(parsed.algorithm).toBe(19);
+    expect(parsed.keyBits).toBe(256);
     expect(parsed.createdAt).toBe(1577369680);
     expect(parsed.uids).toEqual([{ uid: "Basil <basil@rnp>", name: "Basil", email: "basil@rnp" }]);
   });

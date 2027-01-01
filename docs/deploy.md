@@ -378,7 +378,13 @@ Post-quantum public key material is checked for the exact length required by its
 
 ### `GET /pks/lookup?op=get&search=<fingerprint|keyid|email>`
 
-Read-only HKP lookup for common OpenPGP clients. Send a `0x`-prefixed fingerprint or key ID, a verified email address, or `<verified-email>`; returns the ASCII-armored key with `Content-Type: application/pgp-keys` and `Cache-Control: public, max-age=300`. `HEAD` is supported. A missing or invalid search returns `400`; an unknown or ambiguous search returns `404`. `op=index` returns `501` because key length and expiry metadata are not stored; use the JSON search API for index lookups. Email searches match verified addresses only.
+Read-only HKP lookup for common OpenPGP clients. Send a `0x`-prefixed fingerprint or key ID, a verified email address, or `<verified-email>`; returns the ASCII-armored key with `Content-Type: application/pgp-keys` and `Cache-Control: public, max-age=300`. `HEAD` is supported. A missing or invalid search returns `400`; an unknown or ambiguous `op=get` search returns `404`. Email searches match verified addresses only.
+
+`GET /pks/lookup?op=index&search=...` (with optional `options=mr`) returns the machine-readable HKP index with `Content-Type: text/plain; charset=utf-8`: an `info:<protocol>:<count>` line, one `pub:<keyid>:<algorithm>:<bits>:<created>::` line per matching key, and one `uid:<percent-encoded-uid>:<created>::` line per verified User ID. Unverified User IDs are withheld, and key expiration is not stored by the keyserver so the expiration field is empty.
+
+```sh
+curl "https://keys.rnpgp.org/pks/lookup?op=index&options=mr&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"
+```
 
 ```sh
 curl "https://keys.rnpgp.org/pks/lookup?op=get&search=0x73EDCC9119AFC8E2DBBDCDE50451409669FFDE3C"

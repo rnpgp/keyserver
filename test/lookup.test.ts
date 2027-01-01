@@ -51,12 +51,41 @@ describe("HKP lookup endpoint", () => {
     expect(await head.text()).toBe("");
   });
 
+  it("serves op=index in machine-readable form for verified searches", async () => {
+    const harness = createHarness();
+    const upload = await uploadAlice(harness);
+
+    // Unverified email lookups stay hidden from the index as well.
+    expect((await harness.fetch("/pks/lookup?op=index&search=alice%40rnp")).status).toBe(404);
+
+    await verifyWithToken(harness, upload.verification_token!);
+
+    const byFingerprint = await harness.fetch(
+      `/pks/lookup?op=index&options=mr&search=0x${ALICE_FP}`,
+    );
+    expect(byFingerprint.status).toBe(200);
+    expect(byFingerprint.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await byFingerprint.text()).toBe(
+      [
+        "info:1:1",
+        `pub:${ALICE_KEY_ID}:22:255:1577369391::`,
+        "uid:Alice%20%3Calice%40rnp%3E:1577369391::",
+        "",
+      ].join("\n"),
+    );
+
+    const byEmail = await harness.fetch("/pks/lookup?op=index&search=alice%40rnp");
+    expect(byEmail.status).toBe(200);
+    expect(await byEmail.text()).toContain(`pub:${ALICE_KEY_ID}:22:255:1577369391::`);
+  });
+
   it("rejects unsupported operations and malformed searches", async () => {
     const harness = createHarness();
-    expect((await harness.fetch("/pks/lookup?op=index&search=alice%40rnp")).status).toBe(501);
     expect((await harness.fetch("/pks/lookup?op=bogus&search=alice%40rnp")).status).toBe(400);
     expect((await harness.fetch("/pks/lookup?op=get")).status).toBe(400);
     expect((await harness.fetch("/pks/lookup?op=get&search=")).status).toBe(400);
+    expect((await harness.fetch("/pks/lookup?op=index")).status).toBe(400);
+    expect((await harness.fetch("/pks/lookup?op=index&search=not-a-key")).status).toBe(404);
     expect((await harness.fetch("/pks/lookup?op=get&search=not-a-key")).status).toBe(404);
     expect((await harness.fetch("/pks/lookup?op=get&search=0x" + "A".repeat(65))).status).toBe(400);
   });
