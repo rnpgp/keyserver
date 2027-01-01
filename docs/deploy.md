@@ -113,6 +113,31 @@ npm run build
 npx wrangler deploy --config instances/keys-example/wrangler.toml
 ```
 
+### Automated staging and production deployment
+
+`.github/workflows/deploy.yml` verifies, builds, migrates and deploys the Worker.
+It is disabled by default; enable it only after the staging and production
+GitHub Environments exist.
+
+1. Create GitHub Environments named `staging` and `production` in the
+   repository. Add required reviewers to `production`.
+2. In each environment, add secrets `CLOUDFLARE_API_TOKEN`,
+   `CLOUDFLARE_ACCOUNT_ID`, and `WRANGLER_CONFIG`. `WRANGLER_CONFIG` is the
+   complete Wrangler TOML for that environment (including its `database_id`,
+   routes, and non-secret variables). Add environment variables `DEPLOY_URL`
+   (for example `https://keys-staging.rnpgp.org` or
+   `https://keys.rnpgp.org`) and optionally `D1_BINDING` (default `DB`).
+3. At repository level, set the variable `CLOUDFLARE_DEPLOY_ENABLED` to `true`.
+
+With the variable enabled, every push to `main` deploys `staging`. Production
+deployments run only from `workflow_dispatch` with `environment=production`,
+which requires the configured production approval. Both jobs record the D1
+Time Travel bookmark before migrations, apply D1 migrations, deploy the
+Worker, and check `/api/health`. If the smoke check fails, the workflow runs
+`wrangler rollback --yes` and fails the run. Manual rollback remains available
+with `npx wrangler rollback --config <config>` or D1 Time Travel bookmark
+restore as described below.
+
 ### Custom domain and DNS
 
 For `keys.rnpgp.org`:
