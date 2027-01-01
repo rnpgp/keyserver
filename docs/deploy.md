@@ -1,6 +1,6 @@
 # Deploying the RNP Keyserver
 
-This guide covers deploying and operating a keyserver instance on Cloudflare Workers with D1, including the optional Email binding, custom domains, backup, privacy and abuse posture, and the API reference.
+This guide covers deploying and operating a keyserver instance on Cloudflare Workers with D1, including the optional Email binding, custom domains, backup, privacy and abuse posture, and the API reference. Release tagging, signed artifacts and promotion/rollback policy are in [release.md](release.md).
 
 No account IDs, database IDs, or secrets are committed to this repository. Everything instance-specific lives in your Wrangler config or in Wrangler secrets.
 
