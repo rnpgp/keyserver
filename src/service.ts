@@ -18,10 +18,13 @@ import {
 } from "./domain/token";
 import {
   OpenPgpError,
+  algorithmName,
+  algorithmSource,
   bytesToHex,
   parsePackets,
   parsePublicKey,
   TAG_SIGNATURE,
+  type AlgorithmSource,
   type ParsedUid,
 } from "./opengp";
 import type {
@@ -45,6 +48,8 @@ export interface KeySummaryView {
   key_id: string;
   version: number;
   algorithm: number;
+  algorithm_name: string;
+  algorithm_source: AlgorithmSource | null;
   created_at: number;
   uids: PublicUidView[];
   downloads: { asc: string; gpg: string };
@@ -112,6 +117,8 @@ export function buildKeyView(key: KeyRow, verifiedUids: UidRow[]): KeySummaryVie
     key_id: key.key_id,
     version: key.version,
     algorithm: key.algorithm,
+    algorithm_name: algorithmName(key.algorithm),
+    algorithm_source: algorithmSource(key.algorithm),
     created_at: key.created_at,
     uids: verifiedUids.map((uid) => ({
       uid: uid.uid,

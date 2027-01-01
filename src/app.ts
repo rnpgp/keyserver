@@ -1,4 +1,5 @@
 import * as api from "./api/handlers";
+import * as lookup from "./api/lookup";
 import { AppError } from "./domain/errors";
 import { loadConfig, type Env } from "./env";
 import type { RequestContext, RouteHandler } from "./http/context";
@@ -28,6 +29,22 @@ const ROUTES: RouteDef[] = [
     paramNames: ["fingerprint"],
   },
   { pattern: /^\/api\/verify$/, methods: { POST: api.handleVerifyApi } },
+  { pattern: /^\/pks\/lookup$/, methods: { GET: lookup.handleHkpLookup } },
+  {
+    pattern: /^\/vks\/v1\/by-fingerprint\/([^/]+)$/,
+    methods: { GET: (ctx) => lookup.handleVksLookup(ctx, "fingerprint", ctx.params.fingerprint ?? "") },
+    paramNames: ["fingerprint"],
+  },
+  {
+    pattern: /^\/vks\/v1\/by-keyid\/([^/]+)$/,
+    methods: { GET: (ctx) => lookup.handleVksLookup(ctx, "keyid", ctx.params.keyid ?? "") },
+    paramNames: ["keyid"],
+  },
+  {
+    pattern: /^\/vks\/v1\/by-email\/([^/]+)$/,
+    methods: { GET: (ctx) => lookup.handleVksLookup(ctx, "email", ctx.params.email ?? "") },
+    paramNames: ["email"],
+  },
   {
     pattern: /^\/keys\/([0-9A-Fa-f]+)\.(asc|gpg)$/,
     methods: { GET: api.handleDownload },

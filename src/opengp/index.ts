@@ -1,4 +1,12 @@
 export { decodeArmor, encodeArmor, PUBLIC_KEY_ARMOR_TYPE } from "./armor";
+export {
+  algorithmIsDraft,
+  algorithmName,
+  algorithmPublicKeyMaterialLength,
+  algorithmSource,
+  isPostQuantumAlgorithm,
+  type AlgorithmSource,
+} from "./algorithms";
 export { encodeBase64, decodeBase64, Base64DecodeError } from "./base64";
 export { bytesEqual, bytesToHex, concatBytes, readUint16BE, readUint32BE, toArrayBuffer } from "./bytes";
 export { crc24, crc24Bytes } from "./crc24";

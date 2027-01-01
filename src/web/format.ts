@@ -1,17 +1,5 @@
-const ALGORITHM_NAMES: Record<number, string> = {
-  1: "RSA",
-  2: "RSA Encrypt-Only",
-  3: "RSA Sign-Only",
-  16: "ElGamal",
-  17: "DSA",
-  18: "ECDH",
-  19: "ECDSA",
-  22: "EdDSA",
-  25: "X25519",
-  26: "X448",
-  27: "Ed25519",
-  28: "Ed448",
-};
+import { algorithmName, algorithmSource } from "../opengp/algorithms";
+export { algorithmName, algorithmSource };
 
 const MONTHS = [
   "January",
@@ -27,10 +15,6 @@ const MONTHS = [
   "November",
   "December",
 ];
-
-export function algorithmName(algorithm: number): string {
-  return ALGORITHM_NAMES[algorithm] ?? `Algorithm ${algorithm}`;
-}
 
 /** Groups an uppercase hex fingerprint into four-character groups. */
 export function formatFingerprint(fingerprint: string): string {

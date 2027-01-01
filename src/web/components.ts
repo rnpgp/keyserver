@@ -68,7 +68,7 @@ export function keyCard(view: KeySummaryView): SafeHtml {
         <div><dt>Fingerprint</dt><dd><code class="mono fingerprint-inline">${formatFingerprint(view.fingerprint)}</code></dd></div>
         <div><dt>Key ID</dt><dd><code class="mono">${view.key_id}</code></dd></div>
         <div><dt>Created</dt><dd>${formatDate(view.created_at)}</dd></div>
-        <div><dt>Algorithm</dt><dd>${algorithmName(view.algorithm)}</dd></div>
+        <div><dt>Algorithm</dt><dd>${algorithmName(view.algorithm)}${view.algorithm_source ? html` <span class="muted">(${view.algorithm_source})</span>` : null}</dd></div>
       </dl>
     </div>
     <div class="key-card-actions">

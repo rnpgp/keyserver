@@ -188,6 +188,8 @@ export interface UploadBody {
   key_id: string;
   version: number;
   algorithm: number;
+  algorithm_name: string;
+  algorithm_source: string | null;
   created_at: number;
   uids: Array<{
     uid: string;

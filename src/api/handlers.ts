@@ -60,6 +60,8 @@ function serializeUploadResult(result: UploadResult): Record<string, unknown> {
     key_id: view.key_id,
     version: view.version,
     algorithm: view.algorithm,
+    algorithm_name: view.algorithm_name,
+    algorithm_source: view.algorithm_source,
     created_at: view.created_at,
     uids: result.uids,
     downloads: view.downloads,

@@ -287,7 +287,7 @@ export function renderKeyPage(ctx: RequestContext, view: KeySummaryView, uploade
               <div><dt>Key ID</dt><dd><code class="mono">${view.key_id}</code></dd></div>
               <div><dt>Fingerprint</dt><dd><code class="mono">${fp}</code></dd></div>
               <div><dt>Version</dt><dd>${view.version}</dd></div>
-              <div><dt>Algorithm</dt><dd>${algorithmName(view.algorithm)} <span class="muted">(${view.algorithm})</span></dd></div>
+              <div><dt>Algorithm</dt><dd>${algorithmName(view.algorithm)} <span class="muted">(${view.algorithm})</span>${view.algorithm_source ? html`<br><span class="muted">${view.algorithm_source}</span>` : null}</dd></div>
               <div><dt>Created</dt><dd>${formatDate(view.created_at)}</dd></div>
               <div><dt>Published</dt><dd>${formatDate(uploadedAt)}</dd></div>
               ${updatedAt !== uploadedAt ? html`<div><dt>Updated</dt><dd>${formatDate(updatedAt)}</dd></div>` : null}
@@ -601,8 +601,8 @@ export function renderDocsPage(ctx: RequestContext): string {
   const healthSample = `{\n  "status": "ok",\n  "service": "${service}"\n}`;
   const statsSample = `{\n  "keys": 12,\n  "verified_uids": 9\n}`;
   const searchUrl = `${origin}/api/keys/search?q=alice@example.org`;
-  const searchSample = `{\n  "query": "alice@example.org",\n  "mode": "email",\n  "limit": 50,\n  "count": 1,\n  "results": [\n    {\n      "fingerprint": "${SAMPLE_FINGERPRINT}",\n      "key_id": "${SAMPLE_KEY_ID}",\n      "version": 4,\n      "algorithm": 22,\n      "created_at": 1577369391,\n      "uids": [\n        {\n          "uid": "Alice <alice@example.org>",\n          "name": "Alice",\n          "email": "alice@example.org",\n          "verified": true,\n          "primary": true,\n          "verified_at": 1767225600\n        }\n      ],\n      "downloads": {\n        "asc": "/keys/${SAMPLE_FINGERPRINT}.asc",\n        "gpg": "/keys/${SAMPLE_FINGERPRINT}.gpg"\n      },\n      "url": "/keys/${SAMPLE_FINGERPRINT}"\n    }\n  ]\n}`;
-  const uploadSample = `{\n  "created": true,\n  "status": "created",\n  "fingerprint": "${SAMPLE_FINGERPRINT}",\n  "key_id": "${SAMPLE_KEY_ID}",\n  "version": 4,\n  "algorithm": 22,\n  "created_at": 1577369391,\n  "uids": [\n    {\n      "uid": "Alice <alice@example.org>",\n      "name": "Alice",\n      "email": "alice@example.org",\n      "verified": false,\n      "primary": true\n    }\n  ],\n  "downloads": {\n    "asc": "/keys/${SAMPLE_FINGERPRINT}.asc",\n    "gpg": "/keys/${SAMPLE_FINGERPRINT}.gpg"\n  },\n  "url": "/keys/${SAMPLE_FINGERPRINT}",\n  "verification": {\n    "required": true,\n    "emails": ["alice@example.org"],\n    "challenges": 1,\n    "mail": "unconfigured",\n    "mail_available": false,\n    "sent": 0,\n    "failed": 0,\n    "dev_tokens": false\n  }\n}`;
+  const searchSample = `{\n  "query": "alice@example.org",\n  "mode": "email",\n  "limit": 50,\n  "count": 1,\n  "results": [\n    {\n      "fingerprint": "${SAMPLE_FINGERPRINT}",\n      "key_id": "${SAMPLE_KEY_ID}",\n      "version": 4,\n      "algorithm": 22,\n      "algorithm_name": "EdDSA",\n      "algorithm_source": null,\n      "created_at": 1577369391,\n      "uids": [\n        {\n          "uid": "Alice <alice@example.org>",\n          "name": "Alice",\n          "email": "alice@example.org",\n          "verified": true,\n          "primary": true,\n          "verified_at": 1767225600\n        }\n      ],\n      "downloads": {\n        "asc": "/keys/${SAMPLE_FINGERPRINT}.asc",\n        "gpg": "/keys/${SAMPLE_FINGERPRINT}.gpg"\n      },\n      "url": "/keys/${SAMPLE_FINGERPRINT}"\n    }\n  ]\n}`;
+  const uploadSample = `{\n  "created": true,\n  "status": "created",\n  "fingerprint": "${SAMPLE_FINGERPRINT}",\n  "key_id": "${SAMPLE_KEY_ID}",\n  "version": 4,\n  "algorithm": 22,\n  "algorithm_name": "EdDSA",\n  "algorithm_source": null,\n  "created_at": 1577369391,\n  "uids": [\n    {\n      "uid": "Alice <alice@example.org>",\n      "name": "Alice",\n      "email": "alice@example.org",\n      "verified": false,\n      "primary": true\n    }\n  ],\n  "downloads": {\n    "asc": "/keys/${SAMPLE_FINGERPRINT}.asc",\n    "gpg": "/keys/${SAMPLE_FINGERPRINT}.gpg"\n  },\n  "url": "/keys/${SAMPLE_FINGERPRINT}",\n  "verification": {\n    "required": true,\n    "emails": ["alice@example.org"],\n    "challenges": 1,\n    "mail": "unconfigured",\n    "mail_available": false,\n    "sent": 0,\n    "failed": 0,\n    "dev_tokens": false\n  }\n}`;
   const verifySample = `{\n  "verified": true,\n  "email": "alice@example.org",\n  "fingerprint": "${SAMPLE_FINGERPRINT}",\n  "key_id": "${SAMPLE_KEY_ID}",\n  "uids": [\n    {\n      "uid": "Alice <alice@example.org>",\n      "name": "Alice",\n      "email": "alice@example.org"\n    }\n  ],\n  "url": "/keys/${SAMPLE_FINGERPRINT}",\n  "downloads": {\n    "asc": "/keys/${SAMPLE_FINGERPRINT}.asc",\n    "gpg": "/keys/${SAMPLE_FINGERPRINT}.gpg"\n  }\n}`;
   const errorSample = `{\n  "error": "secret_key_rejected",\n  "message": "The input contains a secret-key packet. Export only the public key and upload that instead."\n}`;
 
@@ -647,6 +647,8 @@ export function renderDocsPage(ctx: RequestContext): string {
             <li><a href="#search">Search</a></li>
             <li><a href="#key-detail">Key metadata</a></li>
             <li><a href="#download">Downloads</a></li>
+            <li><a href="#hkp">HKP lookup</a></li>
+            <li><a href="#vks">VKSM lookup</a></li>
             <li><a href="#upload">Upload</a></li>
             <li><a href="#verify-api">Verify token</a></li>
             <li><a href="#verify-page">Verify page</a></li>
@@ -693,7 +695,7 @@ export function renderDocsPage(ctx: RequestContext): string {
               "GET",
               "/api/keys/<fingerprint>",
               "Key metadata",
-              html`<p>Returns metadata, verified User IDs, download URLs, and the key page URL for a 40- or 64-character hex fingerprint. Case is ignored. Unknown or malformed fingerprints return <code>404</code>.</p>`,
+              html`<p>Returns metadata, verified User IDs, download URLs, and the key page URL for a 40- or 64-character hex fingerprint. Case is ignored. The object includes <code>algorithm_name</code> and <code>algorithm_source</code>; draft post-quantum code points are marked <code>draft-ietf-openpgp-nist-bp-comp</code>. Unknown or malformed fingerprints return <code>404</code>.</p>`,
               html`${codeBlock(`curl -s "${origin}/api/keys/${SAMPLE_FINGERPRINT}"`, "Shell")}`,
             )}
             ${endpoint(
@@ -703,6 +705,22 @@ export function renderDocsPage(ctx: RequestContext): string {
               "Download a key",
               html`<p><code>.asc</code> returns the ASCII-armored key with <code>Content-Type: application/pgp-keys</code>. <code>.gpg</code> returns the exact binary key with <code>Content-Type: application/octet-stream</code>. Both include an <code>ETag</code>; send <code>If-None-Match</code> to receive <code>304</code>. <code>HEAD</code> is supported.</p>`,
               html`${codeBlock(`curl -O "${origin}/keys/${SAMPLE_FINGERPRINT}.asc"\ncurl -O "${origin}/keys/${SAMPLE_FINGERPRINT}.gpg"`, "Shell")}`,
+            )}
+            ${endpoint(
+              "hkp",
+              "GET",
+              "/pks/lookup?op=get&search=<fingerprint|keyid|email>",
+              "HKP read lookup",
+              html`<p>Read-only HKP endpoint for common OpenPGP clients. Send a <code>0x</code>-prefixed fingerprint or key ID, a verified email address, or <code>&lt;verified-email&gt;</code>. Returns an ASCII-armored key with <code>Content-Type: application/pgp-keys</code>. Email searches match verified addresses only. <code>op=index</code> is not supported (<code>501</code>); ambiguous searches return <code>404</code>.</p>`,
+              html`${codeBlock(`curl "${origin}/pks/lookup?op=get&search=0x${SAMPLE_FINGERPRINT}"`, "Shell")}`,
+            )}
+            ${endpoint(
+              "vks",
+              "GET",
+              "/vks/v1/by-fingerprint/<fp>  ·  /vks/v1/by-keyid/<keyid>  ·  /vks/v1/by-email/<email>",
+              "VKSM read lookup",
+              html`<p>VKSM-compatible read endpoints returning an ASCII-armored key with <code>Content-Type: application/pgp-keys</code>. Fingerprints are 40 or 64 hex characters, key IDs are 16 hex characters, and email lookups match verified addresses only. Unknown or malformed identifiers return <code>404</code>.</p>`,
+              html`${codeBlock(`curl "${origin}/vks/v1/by-fingerprint/${SAMPLE_FINGERPRINT}"`, "Shell")}`,
             )}
           </section>
 

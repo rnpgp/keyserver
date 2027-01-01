@@ -2,7 +2,7 @@
 
 Public OpenPGP keyserver and portal for [keys.rnpgp.org](https://keys.rnpgp.org), built as a Cloudflare Worker with D1 and a server-rendered RNP-branded frontend.
 
-- Validates OpenPGP public keys structurally before storing them: ASCII armor with CRC-24, old- and new-format binary packets, public key/subkey/User ID parsing, v4/v6 fingerprint and key ID extraction, secret-key rejection, size limits, User ID limits, and trailing-garbage checks.
+- Validates OpenPGP public keys structurally before storing them: ASCII armor with CRC-24, old- and new-format binary packets, public key/subkey/User ID parsing, v4/v6 fingerprint and key ID extraction, secret-key rejection, size limits, User ID limits, and trailing-garbage checks. Classical and post-quantum public key material is checked per algorithm, including RFC 9980 code points 30-36 and the draft-ietf-openpgp-nist-bp-comp code points 37-44 (marked as draft in API and portal metadata). Unknown algorithms remain accepted as opaque material.
 - Verifies email addresses with one-time, hashed, 24-hour tokens sent through Cloudflare's Email binding. Opening a verification link shows a confirmation form; submitting it consumes the token. Only verified User IDs appear in search results and public key metadata.
 - Serves `.asc` (ASCII-armored, `application/pgp-keys`) and `.gpg` (exact binary, `application/octet-stream`) downloads with ETag/304 and HEAD support. Dynamic responses default to `Cache-Control: no-store`, and all responses carry CSP, COOP/CORP, `X-Permitted-Cross-Domain-Policies: none`, `Referrer-Policy: no-referrer`, and HSTS.
 - Includes a server-rendered frontend with progressive enhancement: live lookup, search, key detail pages, publish flow, verification pages, API docs, and a strict Content-Security-Policy.
@@ -70,8 +70,10 @@ The guide covers the Worker and D1 setup, migrations, `OPS_TOKEN`, the optional 
 - `GET /api/health` — `{ status: "ok", service }`
 - `GET /api/stats` — counts of keys and verified User IDs
 - `GET /api/keys/search?q=` — search by verified email, name substring, fingerprint prefix (4-64 hex), or key ID prefix (capped at 50 results)
-- `GET /api/keys/:fingerprint` — key metadata and verified User IDs
+- `GET /api/keys/:fingerprint` — key metadata and verified User IDs; includes `algorithm_name` and `algorithm_source` (RFC 9980, draft-ietf-openpgp-nist-bp-comp, or null)
 - `GET /keys/:fingerprint.asc` / `.gpg` — downloads with ETag, `If-None-Match`, and HEAD
+- `GET /pks/lookup?op=get&search=` — read-only HKP lookup by fingerprint, key ID, or verified email; returns an ASCII-armored key (`application/pgp-keys`). `op=index` is not implemented.
+- `GET /vks/v1/by-fingerprint/:fingerprint`, `/vks/v1/by-keyid/:keyid`, `/vks/v1/by-email/:email` — VKSM-compatible read endpoints returning an ASCII-armored key
 - `POST /api/keys` — upload an armored or binary public key
 - `POST /api/verify` — consume a one-time verification token
 - `DELETE /api/keys/:fingerprint` — operator delete with `Authorization: Bearer <OPS_TOKEN>`

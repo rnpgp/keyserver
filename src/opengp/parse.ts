@@ -1,4 +1,8 @@
 import { decodeArmor, encodeArmor } from "./armor";
+import {
+  algorithmName,
+  algorithmPublicKeyMaterialLength,
+} from "./algorithms";
 import { bytesToHex, readUint32BE } from "./bytes";
 import { OpenPgpError } from "./errors";
 import {
@@ -175,12 +179,23 @@ function validateAlgorithmPayload(algorithm: number, payload: Uint8Array): void 
         throw new OpenPgpError("invalid_key_packet", "Ed448 public key material must be 57 bytes.");
       }
       return;
-    default:
+    default: {
+      const expectedLength = algorithmPublicKeyMaterialLength(algorithm);
+      if (expectedLength !== null) {
+        if (payload.length !== expectedLength) {
+          throw new OpenPgpError(
+            "invalid_key_packet",
+            `${algorithmName(algorithm)} public key material must be ${expectedLength} bytes.`,
+          );
+        }
+        return;
+      }
       // Unknown or future algorithms are kept as opaque material, but must
       // still carry some public key bytes.
       if (payload.length === 0) {
         throw new OpenPgpError("invalid_key_packet", "Public key packet has no key material.");
       }
+    }
   }
 }
 
