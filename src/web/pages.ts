@@ -653,6 +653,7 @@ export function renderDocsPage(ctx: RequestContext): string {
             <li><a href="#delete">Delete key</a></li>
             <li><a href="#errors">Errors</a></li>
             <li><a href="#limits">Limits</a></li>
+            <li><a href="#policy">Policy</a></li>
           </ul>
         </nav>
         <div class="docs-main">
@@ -789,6 +790,11 @@ export function renderDocsPage(ctx: RequestContext): string {
               <li>All SQL uses bound parameters. All database access lives in one store module.</li>
               <li>Public keys are public: anyone who knows a fingerprint can download the key.</li>
             </ul>
+          </section>
+
+          <section class="endpoint" id="policy" aria-labelledby="policy-title">
+            <h2 id="policy-title" class="docs-heading">Policy, abuse handling and federation</h2>
+            <p>This service is a single-operator keyserver and does not expose anonymous flooding or automatic peering. Uploads are untrusted public key blocks; verified email addresses are required before User IDs appear in search and metadata; operators may remove abusive keys with the operator token. The full threat model, acceptable-use rules, key-removal process, operator roles and federation stance are published in the <a href="https://github.com/rnpgp/keyserver/blob/main/docs/policy.md">keyserver policy</a>, with vulnerability reporting in <a href="https://github.com/rnpgp/keyserver/blob/main/SECURITY.md">SECURITY.md</a> and a machine-readable contact at <code>/.well-known/security.txt</code>.</p>
           </section>
         </div>
       </div>
