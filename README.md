@@ -48,6 +48,13 @@ npm run instance:new -- my-keys
 
 The guide covers the Worker and D1 setup, migrations, `OPS_TOKEN`, the optional `EMAIL` binding and `EMAIL_FROM`, custom domains and DNS, backup, privacy and abuse posture, and the complete API reference.
 
+## Releases
+
+Service versions, tags, release artifacts, checksum/attestation verification,
+migration policy and deployment/rollback cadence are documented in
+[docs/release.md](docs/release.md). Release notes are recorded in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Repository layout
 
 | Path | Purpose |
@@ -64,6 +71,7 @@ The guide covers the Worker and D1 setup, migrations, `OPS_TOKEN`, the optional 
 | `test/` | Vitest suites driving the real app through `app.fetch` against real migrations via `node:sqlite`. |
 | `scripts/instance-new.mjs` | Instance configuration scaffolder. |
 | `docs/deploy.md` | Deployment, operations, and API reference. |
+| `docs/release.md` | Versioning, release workflow, artifacts, verification and rollback policy. |
 
 ## API summary
 
